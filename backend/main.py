@@ -43,10 +43,13 @@ ALLOWED_ORIGINS = [
     for port in APPROVED_DEV_PORTS
 ]
 
-# Optional comma-separated extra origins via environment variable
+# Optional comma-separated extra origins via environment variable (wildcard rejected with credentials)
 _extra_origins = os.environ.get("CORS_EXTRA_ORIGINS", "").strip()
 if _extra_origins:
-    ALLOWED_ORIGINS.extend([o.strip() for o in _extra_origins.split(",") if o.strip()])
+    for _raw_origin in _extra_origins.split(","):
+        _cleaned = _raw_origin.strip().rstrip("/")
+        if _cleaned and _cleaned != "*":
+            ALLOWED_ORIGINS.append(_cleaned)
 
 # Regex strictly matching localhost, 127.0.0.1, or RFC 1918 private network IPs ONLY on approved ports
 ALLOWED_ORIGIN_REGEX = (
@@ -92,19 +95,21 @@ app.include_router(api_router, prefix="/api")
 
 @app.get("/")
 def read_root():
-    return {
+    payload = {
         "service": "DERMA-FED AI API Bridge",
         "status": "online",
-        "documentation": "/docs"
     }
+    if not _IS_PRODUCTION:
+        payload["documentation"] = "/docs"
+    return payload
 
 if __name__ == "__main__":
     import uvicorn
-    # Bind via env vars; auto-reload is gated off in production and requires explicit DERMA_RELOAD=true in dev
+    # Bind via hosting provider PORT -> DERMA_PORT -> 8000; reload disabled in production
     _env_mode = os.environ.get("DERMA_ENV", "development").strip().lower()
     _host = os.environ.get("DERMA_HOST", "0.0.0.0").strip() or "0.0.0.0"
-    _port = int(os.environ.get("DERMA_PORT", "8000"))
+    _port = int(os.environ.get("PORT") or os.environ.get("DERMA_PORT") or "8000")
     _reload = (_env_mode != "production") and (
         os.environ.get("DERMA_RELOAD", "false").strip().lower() in ("1", "true", "yes")
     )
-    uvicorn.run("backend.main:app", host=_host, port=_port, reload=_reload)
+    uvicorn.run("backend.main:app", host=_host, port=_port, reload=_reload, workers=1)

@@ -16,15 +16,13 @@ Zone policy under default `strict` mode:
   - Missing/corrupt OOD gate artifacts or unsupported mode in strict mode: fail closed (HTTP 503)
 """
 
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
 import os
 import time
-import json
-import hashlib
-import logging
-import numpy as np
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
 
 logger = logging.getLogger("derma_fed.ood_gate")
 if not logger.handlers:
@@ -52,20 +50,25 @@ SUPPORTED_RULES = ("P1_skin_sum", "P1.1_skin_sum")
 DOMAIN_CLASSES = ("DERMOSCOPIC_VALID", "CLINICAL_BORDERLINE", "NON_DERMOSCOPIC_OOD")
 
 
-class DomainGateHead(nn.Module):
-    """Frozen ~50K-param 3-class MLP domain head operating on 384-D MobileViT-XS features."""
-    def __init__(self, in_dim=384, hidden_dim=128, num_classes=3, dropout=0.15):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden_dim),
-            nn.LayerNorm(hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim, num_classes),
-        )
+def _create_domain_gate_head(in_dim=384, hidden_dim=128, num_classes=3, dropout=0.15):
+    """Lazily constructs the ~50K-param 3-class MLP domain head without importing torch at startup."""
+    import torch.nn as nn
 
-    def forward(self, x):
-        return self.net(x)
+    class DomainGateHead(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.net = nn.Sequential(
+                nn.Linear(in_dim, hidden_dim),
+                nn.LayerNorm(hidden_dim),
+                nn.GELU(),
+                nn.Dropout(dropout),
+                nn.Linear(hidden_dim, num_classes),
+            )
+
+        def forward(self, x):
+            return self.net(x)
+
+    return DomainGateHead()
 
 
 def _sha256_file(path: str) -> str:
@@ -155,11 +158,14 @@ def _load_gate_artifacts(ckpt_path: str, policy_path: str) -> dict:
         if expected_ckpt_sha and ckpt_sha != expected_ckpt_sha:
             raise ValueError(f"OOD checkpoint integrity hash mismatch for {os.path.basename(ckpt_path)}.")
 
+        import numpy as np
+        import torch
+
         ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
         if not isinstance(ckpt, dict) or "domain_head_state_dict" not in ckpt or "anomaly_bank" not in ckpt:
             raise ValueError("Invalid OOD checkpoint structure.")
 
-        head = DomainGateHead(in_dim=384, hidden_dim=128, num_classes=3, dropout=0.15)
+        head = _create_domain_gate_head(in_dim=384, hidden_dim=128, num_classes=3, dropout=0.15)
         head.load_state_dict(ckpt["domain_head_state_dict"], strict=True)
         for p in head.parameters():
             p.requires_grad = False
@@ -253,7 +259,9 @@ def get_ood_gate_status() -> dict:
     }
 
 
-def _score_384d_anomaly_single(f384_np: np.ndarray, bank: dict) -> float:
+def _score_384d_anomaly_single(f384_np, bank: dict) -> float:
+    import numpy as np
+
     f = f384_np.astype(np.float64)
     norm = float(np.linalg.norm(f)) + 1e-8
     f_u = f / norm
@@ -327,6 +335,10 @@ def evaluate_ood_gate_from_f384(pil_img, f384_tensor: torch.Tensor) -> dict:
 
     t0 = time.perf_counter()
     try:
+        import numpy as np
+        import torch
+        import torch.nn.functional as F
+
         w, h = pil_img.size
         aspect_ratio = float(max(w, h) / max(1, min(w, h)))
         pixel_std = float((np.asarray(pil_img, dtype=np.float32) / 255.0).std())

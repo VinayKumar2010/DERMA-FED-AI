@@ -19,16 +19,19 @@ Centralizing sensitive patient dermoscopy photographs into cloud training reposi
 ## 2. System Architecture
 
 ```
-  [Browser: React 19 + Vite UI] (http://127.0.0.1:5173)
-         │  Multipart image upload (JPEG/PNG/WEBP <= 10 MB, magic-byte + PIL checked)
+  [Browser: React 19 + Vite UI] (http://127.0.0.1:5173 or Render Static Site)
+         │  Multipart image upload (JPEG/PNG/WEBP <= 10 MB, magic-byte + PIL + >= 128 px checked)
          ▼
-  [FastAPI API Bridge] (http://127.0.0.1:8000, backend/main.py & backend/api/router.py)
-         ├──► Preprocess: EXIF transpose + min 128x128 check + aspect-preserving pad -> 256×256 RGB [0, 1]
-         ├──► MobileViT-XS Backbone (Phase B exp_b5 Round 11, frozen eval)
-         │       ├──► 384-D BackboneFeatures ──► Default-Strict P1.1 OOD Gate (Zone 1/2 -> HTTP 422)
+  [FastAPI API Bridge] (backend/main.py, dynamic $PORT, backend/api/router.py, backend/model_loader.py)
+         ├──► Public Read-Only Routes (120/min/IP rate-limited, sanitized in production):
+         │       /api/health, /api/federated-status, /api/evaluation-summary
+         ├──► Protected Compute Routes (X-DERMA-API-KEY in production + upload validation -> HTTP 503 if no .pt):
+         │       Preprocess: EXIF transpose + min 128x128 check + aspect-preserving pad -> 256×256 RGB [0, 1]
+         ├──► MobileViT-XS Backbone (Phase B exp_b5 Round 11, lazy-loaded only when .pt weights exist)
+         │       ├──► 384-D BackboneFeatures ──► Default-Strict P1.1_skin_sum OOD Gate (Zone 1/2 -> HTTP 422)
          │       └──► 320-D LayerNorm L2-Normalized Embedding z(x)
          │                 └──► Euclidean Distance vs 7 Global Prototypes p_c: d_c = ||z(x) - p_c||_2
-         ├──► Explainability: Grad-CAM on backbone.final_conv (visualization only, un-mirrored crop)
+         ├──► Explainability: Grad-CAM on backbone.final_conv (explanatory visualization only, not proof of reasoning)
          └──► Dossier PDF: In-memory io.BytesIO PNG + matplotlib chart -> fpdf2 2-page PDF
 ```
 
@@ -50,10 +53,10 @@ Centralizing sensitive patient dermoscopy photographs into cloud training reposi
   - Non-parametric nearest-centroid classification over L2-normalized `[7, 320]` centroids (`MEL, NV, BCC, AKIEC, BKL, DF, VASC`), reporting raw Euclidean distance `d_c`, Relative Prototype Proximity (`%`), and Separation Margin (`d_2 - d_1`).
 - **Privacy Scope (Accurate Statement):**
   - Training partitions remain locally isolated (`0` raw training images transmitted during simulation), and client updates enforce `L2` gradient norm clipping (`C = 1.0`).
-  - **B5 Round 11 does NOT implement formal `DP-SGD` Gaussian noise injection or an RDP privacy accountant**, and federated learning alone does not guarantee differential privacy (`formal_dp_guaranteed: false`, `formal_epsilon: "Not Available"`).
+  - **B5 Round 11 does NOT implement formal `DP-SGD` Gaussian noise injection or an RDP privacy accountant**, and client-level `L2` clipping / federated learning alone does not establish a formal `(ε, δ)` differential privacy guarantee (`formal_dp_guaranteed: false`, `formal_epsilon: "Not Available"`).
 - **OOD Dermoscopic Domain Gate (`utils/ood_gate.py`):**
-  - Enabled by default (`DERMA_OOD_GATE_ENABLED=true`, `DERMA_OOD_MODE=strict`).
-  - Uses frozen 384-D `DomainGateHead` + cosine/Mahalanobis anomaly bank (`P1.1_skin_sum`: `t_skin_valid=0.65`, `t_ood_hi=0.35`, `tau_anom_hi=4.8590`) to **hard-reject** non-dermoscopic uploads (`Zone 1 -> HTTP 422`) and borderline/clinical suitability-unverified uploads (`Zone 2 -> HTTP 422`, `DERMOSCOPIC_SUITABILITY_UNVERIFIED`) before 7-class inference/Grad-CAM/PDF, and fails closed (`HTTP 503`) if OOD artifacts are missing or invalid. Also enforces EXIF orientation normalization and a `128×128 px` minimum image dimension floor.
+  - Enabled by default (`DERMA_OOD_GATE_ENABLED=true`, `DERMA_OOD_MODE=strict`), lazy-loaded when `.pt` artifacts exist.
+  - Uses frozen 384-D `DomainGateHead` + cosine/Mahalanobis anomaly bank (`P1.1_skin_sum`: `t_skin_valid=0.65`, `t_ood_hi=0.35`, `tau_anom_hi=4.8590`) to **hard-reject** non-dermoscopic uploads (`Zone 1 -> HTTP 422`) and borderline/clinical suitability-unverified uploads (`Zone 2 -> HTTP 422`, `DERMOSCOPIC_SUITABILITY_UNVERIFIED`) before 7-class inference/Grad-CAM/PDF, and fails closed (`HTTP 503`) if OOD artifacts are missing or invalid. Also enforces EXIF orientation normalization and a `128×128 px` minimum image dimension floor (`400/413/415/422` upload validation executes before missing-artifact `503` checks).
 
 ---
 
@@ -77,20 +80,28 @@ npx vite --host 127.0.0.1 --port 5173
 4. Open **Studio** (`Explainability`) to compare Original / Grad-CAM Overlay / Heatmap (`backbone.final_conv`) and adjust blend opacity.
 5. Open **Dossier** (`Report`) to download a 2-page PDF analysis report (`derma_fed_analysis_report.pdf`).
 
-*(Note: A legacy secondary Streamlit entrypoint remains in `app/streamlit_app.py` and `run_project.bat` for backward academic reference.)*
+*(Note: A legacy secondary Streamlit entrypoint remains in `app/streamlit_app.py` and `run_project.bat` for backward academic reference; `backend/model_loader.py` and `app/model_loader.py` no longer import Streamlit into FastAPI startup.)*
+
+### Source-Only Frontend Static Hosting Overview (Render Static Site)
+
+The React + Vite frontend (`frontend/`) can be built and previewed as a standalone static site (`Root Directory: frontend`, `Build Command: npm ci && npm run build`, `Publish Directory: dist`, optional `VITE_API_BASE_URL`):
+
+- **Never** place `DERMA_API_KEY` or any private server credential inside `VITE_*` variables (Vite embeds `VITE_*` values directly into public browser JavaScript).
+- When `VITE_API_BASE_URL` is omitted on a hosted static domain, the UI stays honest: it displays backend-unavailable notices for `/api/*` operations and preserves offline-capable architectural views, Skin Intelligence cutaway SVG, client-side quality inspection, and local browser history (`localStorage`) without fabricating predictions.
+- **No Live Inference on Render Free Tier:** Full PyTorch + MobileViT-XS + Grad-CAM + `.pt` checkpoints exceed Render Free's `512 MB` RAM limit and checkpoints are excluded from this public source-only repository (`HTTP 503` fail-closed when missing). Use a local workstation setup for live ML/Grad-CAM inference.
 
 ---
 
 ## 5. API Endpoints Overview (`backend/api/router.py`)
 
-| Endpoint | Method | Purpose |
-| :--- | :---: | :--- |
-| `/api/health` | `GET` | Liveness, active checkpoint (`exp_b5_l2_cosine_la_reg_12r_r11`), and OOD gate status |
-| `/api/federated-status` | `GET` | Live telemetry for the 4 simulated client nodes and honest DP/clipping scope |
-| `/api/evaluation-summary` | `GET` | Verified held-out test metrics (`B5 Round 11`), confusion matrix, and 12-round validation trajectory |
-| `/api/analyze` | `POST` | Stream-validates upload, runs `MobileViT-XS` + optional OOD gate, returns 7 distances & metrics |
-| `/api/explain` | `POST` | Computes aligned un-mirrored `Grad-CAM` heatmap + overlay + patient educational guidance |
-| `/api/report` | `POST` | Compiles and streams 2-page in-memory PDF dossier including Page-1 Domain Validation status |
+| Endpoint | Method | Auth / Access | Purpose |
+| :--- | :---: | :---: | :--- |
+| `/api/health` | `GET` | Public (`120/min/IP` limit) | Non-sensitive liveness, artifact readiness (`model_ready`, `ood_ready`), and sanitized OOD gate status |
+| `/api/federated-status` | `GET` | Public (`120/min/IP` limit) | Telemetry for the 4 simulated client partitions and honest non-DP-SGD clipping scope |
+| `/api/evaluation-summary` | `GET` | Public (`120/min/IP` limit) | Verified held-out test metrics (`B5 Round 11`), confusion matrix, and 12-round validation trajectory |
+| `/api/analyze` | `POST` | `X-DERMA-API-KEY` *(in `production`)* | Stream-validates upload (`400/413/415/422`), checks `.pt` availability (`503` if absent), runs `MobileViT-XS` + strict `P1.1_skin_sum` OOD gate |
+| `/api/explain` | `POST` | `X-DERMA-API-KEY` *(in `production`)* | Validates upload/artifacts, computes aligned un-mirrored `Grad-CAM` explanatory heatmap + overlay + patient guidance *(not proof of reasoning)* |
+| `/api/report` | `POST` | `X-DERMA-API-KEY` *(in `production`)* | Validates upload/artifacts, compiles and streams 2-page in-memory PDF dossier including Page-1 Domain Validation status |
 
 ---
 

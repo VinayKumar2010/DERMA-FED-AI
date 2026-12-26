@@ -15,7 +15,7 @@ import {
   Activity,
   Cpu,
 } from 'lucide-react';
-import { downloadReportPdf, explainImage } from '../api/client';
+import { downloadReportPdf, explainImage, isBackendConfigured } from '../api/client';
 import DomainValidationBanner from '../components/DomainValidationBanner';
 import {
   SpatialPanel,
@@ -258,7 +258,9 @@ export default function Report({
                 DOSSIER REQUISITION CHAMBER
               </span>
             </div>
-            <span className="text-white/40">PORT 8000 // READY</span>
+            <span className="text-white/40">
+              {isBackendConfigured() ? 'API BRIDGE // STANDBY' : 'FRONTEND PREVIEW // BACKEND REQUIRED'}
+            </span>
           </div>
 
           {/* Holographic Document Icon with Concentric Reticles */}

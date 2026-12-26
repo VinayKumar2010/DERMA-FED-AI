@@ -1,40 +1,74 @@
 /**
  * API Client connecting React Frontend to FastAPI Backend Bridge
  * Centralized API configuration supporting:
- * 1. Laptop localhost (http://127.0.0.1:5173 -> http://127.0.0.1:8000 or http://localhost:5173 -> http://localhost:8000)
- * 2. Android over Windows Mobile Hotspot (http://192.168.137.1:5173 -> http://192.168.137.1:8000)
- * 3. Local Wi-Fi LAN (http://192.168.x.x:5173 -> http://192.168.x.x:8000)
- * 4. Optional VITE_API_BASE_URL environment variable override
+ * 1. Optional VITE_API_BASE_URL environment variable override (recommended for hosted static sites)
+ * 2. Laptop localhost (http://127.0.0.1:5173 -> http://127.0.0.1:8000 or http://localhost:5173 -> http://localhost:8000)
+ * 3. Android over Windows Mobile Hotspot (http://192.168.137.1:5173 -> http://192.168.137.1:8000)
+ * 4. Local Wi-Fi LAN (http://192.168.x.x:5173 -> http://192.168.x.x:8000)
+ *
+ * Security Note: Never store private backend secrets (such as DERMA_API_KEY) in VITE_* variables,
+ * as Vite inlines all VITE_* values into the public browser JavaScript bundle.
  */
 
+export function isLocalDevelopmentHost(hostname = typeof window !== 'undefined' ? window.location?.hostname : '') {
+  if (!hostname) return true;
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true;
+  if (/^(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(hostname)) {
+    return true;
+  }
+  return false;
+}
+
 export function getApiBaseUrl() {
-  // Priority 1: Environment variable if explicitly configured
+  // Priority 1: Explicit environment variable override (used for deployed Render Static Sites)
   if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) {
-    return import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, '');
+    const cleaned = String(import.meta.env.VITE_API_BASE_URL).trim().replace(/\/+$/, '');
+    if (cleaned) return cleaned;
   }
 
-  // Priority 2: In browser context, dynamically match the active hostname on backend port 8000
-  if (typeof window !== 'undefined' && window.location) {
+  // Priority 2: On local workstation / LAN development hosts, match active hostname on port 8000
+  if (typeof window !== 'undefined' && window.location && isLocalDevelopmentHost(window.location.hostname)) {
     const protocol = window.location.protocol || 'http:';
     const hostname = window.location.hostname || '127.0.0.1';
     return `${protocol}//${hostname}:8000/api`;
   }
 
-  // Fallback
-  return 'http://127.0.0.1:8000/api';
+  // Priority 3: On public static hosts without VITE_API_BASE_URL, return null rather than calling :8000
+  return null;
+}
+
+export function isBackendConfigured() {
+  return Boolean(getApiBaseUrl());
+}
+
+function requireApiBaseUrl(actionName = 'Operation') {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    const err = new Error(
+      `Live Backend Not Connected (${actionName}): This frontend-only static deployment is operating without a connected FastAPI ML server (VITE_API_BASE_URL is not configured). Live inference, Grad-CAM explainability, live federated telemetry, and PDF generation require a connected DERMA-FED AI backend.`
+    );
+    err.status = 503;
+    err.isBackendUnavailable = true;
+    throw err;
+  }
+  return baseUrl;
 }
 
 /**
  * Diagnostic Error Formatter:
- * Replaces generic "Failed to fetch" with actionable troubleshooting steps.
+ * Replaces generic "Failed to fetch" with environment-appropriate troubleshooting steps.
  */
 function formatApiError(err, url, actionName = 'Operation') {
+  if (err?.isBackendUnavailable) {
+    return err;
+  }
+
   const origin = typeof window !== 'undefined' ? window.location.origin : 'unknown';
 
   // Request timeout
   if (err.name === 'AbortError') {
     return new Error(
-      `Inference Timeout (30s): The MobileViT backend at ${url} took too long to complete the diagnostic pass. Please check backend server load.`
+      `Request Timeout (${actionName}): The DERMA-FED AI backend at ${url} did not respond in time (this can occur during hosted cold-start wake-up or heavy inference load).`
     );
   }
 
@@ -46,14 +80,22 @@ function formatApiError(err, url, actionName = 'Operation') {
       err.message.includes('NetworkError') ||
       err.message.includes('Network request failed'))
   ) {
+    if (isLocalDevelopmentHost()) {
+      return new Error(
+        `Backend Unreachable at ${url}\n` +
+        `Request from origin ${origin} could not establish a connection.\n` +
+        `Troubleshooting:\n` +
+        `1. Verify FastAPI backend is running on port 8000 (uvicorn backend.main:app --host 0.0.0.0 --port 8000)\n` +
+        `2. If accessing via Windows Mobile Hotspot (192.168.137.1), ensure backend is bound to 0.0.0.0 (not 127.0.0.1)\n` +
+        `3. Verify Windows Firewall allows incoming connections on port 8000\n` +
+        `4. Check browser console network tab for CORS preflight (OPTIONS) status`
+      );
+    }
+
     return new Error(
       `Backend Unreachable at ${url}\n` +
-      `Request from origin ${origin} could not establish a connection.\n` +
-      `Troubleshooting:\n` +
-      `1. Verify FastAPI backend is running on port 8000 (uvicorn backend.main:app --host 0.0.0.0 --port 8000)\n` +
-      `2. If accessing via Windows Mobile Hotspot (192.168.137.1), ensure backend is bound to 0.0.0.0 (not 127.0.0.1)\n` +
-      `3. Verify Windows Firewall allows incoming connections on port 8000\n` +
-      `4. Check browser console network tab for CORS preflight (OPTIONS) status`
+      `Request from origin ${origin} could not reach the remote DERMA-FED AI API bridge. ` +
+      `Please verify that the backend service is online, awake from idle spin-down, and permits ${origin} in CORS_EXTRA_ORIGINS.`
     );
   }
 
@@ -107,16 +149,13 @@ function buildHttpError(res, payload, prefix) {
 }
 
 /**
- * Enhanced fetch wrapper with configurable timeout and optional API key injection
+ * Enhanced fetch wrapper with configurable timeout (never sends embedded secrets)
  */
 async function fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   const headers = new Headers(options.headers || {});
-  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_DERMA_API_KEY) {
-    headers.set('X-DERMA-API-KEY', import.meta.env.VITE_DERMA_API_KEY);
-  }
 
   try {
     const res = await fetch(url, {
@@ -131,8 +170,9 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
 }
 
 export async function checkHealth() {
-  const url = `${getApiBaseUrl()}/health`;
+  let url = '';
   try {
+    url = `${requireApiBaseUrl('Health Check')}/health`;
     const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
     if (!res.ok) {
       const payload = await extractErrorPayload(res, 'Health check failed');
@@ -145,8 +185,9 @@ export async function checkHealth() {
 }
 
 export async function getFederatedStatus() {
-  const url = `${getApiBaseUrl()}/federated-status`;
+  let url = '';
   try {
+    url = `${requireApiBaseUrl('Federated Status')}/federated-status`;
     const res = await fetchWithTimeout(url, { method: 'GET' }, 10000);
     if (!res.ok) {
       const payload = await extractErrorPayload(res, 'Federated status query failed');
@@ -159,8 +200,9 @@ export async function getFederatedStatus() {
 }
 
 export async function getEvaluationSummary() {
-  const url = `${getApiBaseUrl()}/evaluation-summary`;
+  let url = '';
   try {
+    url = `${requireApiBaseUrl('Model Evaluation Summary')}/evaluation-summary`;
     const res = await fetchWithTimeout(url, { method: 'GET' }, 10000);
     if (!res.ok) {
       const payload = await extractErrorPayload(res, 'Evaluation summary query failed');
@@ -177,11 +219,12 @@ export async function analyzeImage(file) {
     throw new Error('Invalid Image: No skin lesion specimen provided for inference analysis.');
   }
 
-  const url = `${getApiBaseUrl()}/analyze`;
+  let url = '';
   const formData = new FormData();
   formData.append('file', file);
 
   try {
+    url = `${requireApiBaseUrl('Lesion Analysis')}/analyze`;
     const res = await fetchWithTimeout(
       url,
       {
@@ -207,7 +250,7 @@ export async function explainImage(file, predClassIdx = null) {
     throw new Error('Invalid Image: No specimen file provided for Grad-CAM explainability.');
   }
 
-  const url = `${getApiBaseUrl()}/explain`;
+  let url = '';
   const formData = new FormData();
   formData.append('file', file);
   if (predClassIdx !== null && predClassIdx !== undefined) {
@@ -215,6 +258,7 @@ export async function explainImage(file, predClassIdx = null) {
   }
 
   try {
+    url = `${requireApiBaseUrl('Grad-CAM Explainability')}/explain`;
     const res = await fetchWithTimeout(
       url,
       {
@@ -240,7 +284,7 @@ export async function downloadReportPdf(file, meta = {}) {
     throw new Error('Invalid Image: No specimen file provided for PDF dossier generation.');
   }
 
-  const url = `${getApiBaseUrl()}/report`;
+  let url = '';
   const formData = new FormData();
   formData.append('file', file);
   if (meta?.timestamp) {
@@ -254,6 +298,7 @@ export async function downloadReportPdf(file, meta = {}) {
   }
 
   try {
+    url = `${requireApiBaseUrl('PDF Report Generation')}/report`;
     const res = await fetchWithTimeout(
       url,
       {

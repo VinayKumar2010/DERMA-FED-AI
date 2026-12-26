@@ -4,11 +4,10 @@ Handles arbitrary image resolutions, RGB conversion, aspect-preserving reflectio
 bicubic resizing to 256x256, and [0, 1] scaling matching timm mobilevit_xs.cvnets_in1k.
 """
 
+from __future__ import annotations
+
 import os
-import numpy as np
 from PIL import Image
-import torch
-from torchvision import transforms
 
 # Legacy ImageNet normalization constants retained for optional rollback compatibility
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
@@ -32,6 +31,8 @@ def aspect_preserving_pad(pil_img):
     pad_right = max_side - w - pad_left
     pad_top = (max_side - h) // 2
     pad_bottom = max_side - h - pad_top
+    import numpy as np
+
     arr = np.array(pil_img)
     arr = np.pad(arr, ((pad_top, pad_bottom), (pad_left, pad_right), (0, 0)), mode='reflect')
     return Image.fromarray(arr)
@@ -51,6 +52,8 @@ def get_transforms(image_size=DEFAULT_IMAGE_SIZE, is_training=True):
     """
     Get PyTorch image transformation pipeline (256x256 bicubic with [0, 1] scaling).
     """
+    from torchvision import transforms
+
     if is_training:
         return transforms.Compose([
             AspectPreservingResize(image_size),
@@ -109,6 +112,8 @@ def denormalize_tensor(tensor, imagenet_norm=False):
     Converts model input tensor back into clamped [0, 1] RGB range for Grad-CAM visualization.
     Since the active Phase B 256_native pipeline already scales to [0, 1], imagenet_norm defaults to False.
     """
+    import torch
+
     tensor_copy = tensor.clone().detach().cpu()
     if tensor_copy.ndim == 4:
         tensor_copy = tensor_copy.squeeze(0)

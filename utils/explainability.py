@@ -4,16 +4,11 @@ Provides interpretable spatial attention maps highlighting skin lesion regions i
 Research prototype only. Not intended for clinical diagnosis.
 """
 
-import torch
-import torch.nn.functional as F
-import numpy as np
-import cv2
-from PIL import Image
-from pytorch_grad_cam import GradCAM
-from pytorch_grad_cam.utils.image import show_cam_on_image
-from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
+from __future__ import annotations
 
-from utils.preprocessing import denormalize_tensor, aspect_preserving_pad
+from PIL import Image
+
+from utils.preprocessing import denormalize_tensor
 from utils.constants import CLASS_NAMES, FULL_CLASS_NAMES
 
 GRADCAM_TARGET_LAYER_NAME = "backbone.final_conv (MobileViT-XS)"
@@ -31,6 +26,8 @@ def compute_canonical_prototype_metrics(distances, pred_class_idx=None):
       - Relative Prototype Proximity: non-probabilistic ratio (1 - d_min / d_max) * 100
       - Ascending distance rankings across all 7 HAM10000 classes
     """
+    import numpy as np
+
     dists_arr = np.asarray(distances, dtype=np.float64)
     if dists_arr.ndim != 1 or len(dists_arr) != len(CLASS_NAMES):
         raise ValueError(
@@ -90,6 +87,8 @@ def extract_feature(model, image_tensor):
     Returns:
         torch.Tensor of shape [1, 320]
     """
+    import torch
+
     device = next(model.parameters()).device
     image_tensor = image_tensor.to(device)
     model.eval()
@@ -110,6 +109,10 @@ def predict_with_federated_prototypes(model, image_tensor, prototypes_tensor):
     Returns:
         tuple: (pred_class_idx: int, distances: np.ndarray [7], sorted_indices: list)
     """
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+
     features = extract_feature(model, image_tensor)
     device = features.device
     prototypes_tensor = prototypes_tensor.to(device)
@@ -146,6 +149,11 @@ def generate_gradcam(model, image_tensor, prototypes_tensor, pred_class_idx=None
         dict: containing raw_cam, norm_cam, heatmap_rgb, overlay_rgb, pred_class_idx, target_dist,
               target_layer, orig_pil, heatmap_pil, overlay_pil
     """
+    import cv2
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+
     device = next(model.parameters()).device
     model.eval()
     
@@ -288,6 +296,9 @@ def create_gradcam_overlay(orig_img_rgb, norm_cam):
     """
     Combines RGB uint8 image and normalized 2D heatmap into a 50% blended overlay.
     """
+    import cv2
+    import numpy as np
+
     if orig_img_rgb.dtype != np.uint8:
         orig_uint8 = (orig_img_rgb * 255.0).astype(np.uint8) if orig_img_rgb.max() <= 1.0 else orig_img_rgb.astype(np.uint8)
     else:
@@ -304,6 +315,9 @@ class GradCAMExplainer:
     Grad-CAM Explainer supporting both prototype-based and standard Softmax models.
     """
     def __init__(self, model, target_layer=None, prototypes_tensor=None):
+        import torch
+        from pytorch_grad_cam import GradCAM
+
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model = model.to(self.device)
         self.model.eval()
@@ -319,6 +333,8 @@ class GradCAMExplainer:
             self.cam = None
 
     def _find_target_layer(self, model):
+        import torch
+
         if hasattr(model, "conv_1x1") and hasattr(model.conv_1x1, "conv"):
             return [model.conv_1x1.conv]
         elif hasattr(model, "conv_1x1"):
@@ -344,6 +360,10 @@ class GradCAMExplainer:
             return [modules[-2]] if len(modules) >= 2 else [modules[-1]]
 
     def explain(self, input_tensor, original_pil_img=None, target_category=None):
+        import numpy as np
+        import torch
+        import torch.nn.functional as F
+
         input_tensor = input_tensor.to(self.device)
         self.model.eval()
 
@@ -398,6 +418,10 @@ class GradCAMExplainer:
             }
         else:
             # Fallback to standard ClassifierOutputTarget Grad-CAM for baseline models
+            import cv2
+            from pytorch_grad_cam.utils.image import show_cam_on_image
+            from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
+
             with torch.no_grad():
                 logits = self.model(input_tensor)
                 probs = F.softmax(logits, dim=1).squeeze(0).cpu().numpy()

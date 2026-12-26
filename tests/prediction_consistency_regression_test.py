@@ -299,20 +299,69 @@ class TestPredictionConsistencyAndPdf(unittest.TestCase):
         self.assertEqual(r_hdr.headers.get("referrer-policy"), "strict-origin-when-cross-origin")
         self.assertEqual(r_hdr.headers.get("cache-control"), "no-store")
 
-        # Production fail-closed auth check (DERMA_ENV=production requires DERMA_API_KEY)
+        # Production public GET vs fail-closed protected POST auth check (Phase 16.3-16.5)
         prev_env = os.environ.get("DERMA_ENV")
         prev_key = os.environ.get("DERMA_API_KEY")
         try:
+            valid_buf = io.BytesIO()
+            Image.new("RGB", (224, 224), (110, 100, 90)).save(valid_buf, format="PNG")
+            valid_png = valid_buf.getvalue()
+
+            def _assert_public_health_honest():
+                r_pub = self.client.get("/api/health")
+                self.assertEqual(r_pub.status_code, 200)
+                h_data = r_pub.json()
+                self.assertIn("model_ready", h_data)
+                self.assertIn("ood_ready", h_data)
+                if not h_data["model_ready"]:
+                    self.assertEqual(h_data["status"], "degraded_missing_artifacts")
+                else:
+                    self.assertIn(h_data["status"], ("online", "degraded_ood_unavailable"))
+
             os.environ["DERMA_ENV"] = "production"
             os.environ.pop("DERMA_API_KEY", None)
-            self.assertEqual(self.client.get("/api/health").status_code, 503)
+            _assert_public_health_honest()
+
+            # Protected POST compute endpoints must fail closed with 503 when DERMA_API_KEY is unset
+            for ep in ("/api/analyze", "/api/explain", "/api/report"):
+                r_unconfigured = self.client.post(
+                    ep, files={"file": ("valid.png", valid_png, "image/png")}
+                )
+                self.assertEqual(r_unconfigured.status_code, 503, f"Expected 503 on {ep}")
 
             os.environ["DERMA_API_KEY"] = "phase5-test-secret"
-            self.assertEqual(self.client.get("/api/health").status_code, 401)
-            self.assertEqual(
-                self.client.get("/api/health", headers={"X-DERMA-API-KEY": "phase5-test-secret"}).status_code,
-                200,
+            _assert_public_health_honest()
+
+            # Protected POST routes reject missing or wrong X-DERMA-API-KEY with 401
+            for ep in ("/api/analyze", "/api/explain", "/api/report"):
+                r_no_hdr = self.client.post(
+                    ep, files={"file": ("valid.png", valid_png, "image/png")}
+                )
+                self.assertEqual(r_no_hdr.status_code, 401, f"Expected 401 without header on {ep}")
+
+                r_bad_hdr = self.client.post(
+                    ep,
+                    headers={"X-DERMA-API-KEY": "wrong-secret"},
+                    files={"file": ("valid.png", valid_png, "image/png")},
+                )
+                self.assertEqual(r_bad_hdr.status_code, 401, f"Expected 401 with bad header on {ep}")
+
+            # Authenticated POST honors Phase 16.5 input validation before model loading (415 -> invalid media)
+            r_auth_bad = self.client.post(
+                "/api/analyze",
+                headers={"X-DERMA-API-KEY": "phase5-test-secret"},
+                files={"file": ("bad.txt", b"not an image payload", "text/plain")},
             )
+            self.assertEqual(r_auth_bad.status_code, 415)
+
+            # Authenticated valid image passes auth (!= 401) and fails closed 503 when .pt artifacts are absent
+            if not self.client.get("/api/health").json().get("model_ready"):
+                r_auth_missing = self.client.post(
+                    "/api/analyze",
+                    headers={"X-DERMA-API-KEY": "phase5-test-secret"},
+                    files={"file": ("valid.png", valid_png, "image/png")},
+                )
+                self.assertEqual(r_auth_missing.status_code, 503)
         finally:
             if prev_env is None:
                 os.environ.pop("DERMA_ENV", None)

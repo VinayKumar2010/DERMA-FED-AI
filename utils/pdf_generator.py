@@ -9,19 +9,15 @@ styled after the NEW Clinical Spatial Workstation theme:
 - Soft Cool-White typography (#E8EEF2)
 """
 
+from __future__ import annotations
+
+import datetime
 import io
 import os
 import sys
-import datetime
-import numpy as np
 from PIL import Image
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from fpdf import FPDF
 
 from utils.constants import CLASS_NAMES, FULL_CLASS_NAMES
-from utils.explainability import compute_canonical_prototype_metrics, GRADCAM_TARGET_LAYER_NAME
 from utils.patient_explanations import PATIENT_EXPLANATIONS, NEXT_STEPS_GUIDANCE, DERMATOLOGIST_CRITERIA
 
 def _pil_to_png_stream(pil_img: Image.Image) -> io.BytesIO:
@@ -58,6 +54,10 @@ def generate_prototype_distance_chart(distances, pred_idx):
     Generates a Matplotlib bar chart of prototype distances across all 7 HAM10000 classes.
     Styled specifically for the NEW Clinical Spatial Workstation theme.
     """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots(figsize=(6.2, 3.1), dpi=240)
     
     # Clinical Workstation Theme Tokens
@@ -211,6 +211,9 @@ def generate_analysis_report_pdf(
     - Separation Margin (d_2 - d_1)
     - Exact 7-Class Ascending Distance Rankings
     """
+    from fpdf import FPDF
+    from utils.explainability import GRADCAM_TARGET_LAYER_NAME, compute_canonical_prototype_metrics
+
     canonical = metrics if metrics is not None else compute_canonical_prototype_metrics(distances)
     pred_idx = int(canonical["pred_class_idx"])
     pred_code = canonical["pred_code"]

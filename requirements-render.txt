@@ -1,0 +1,26 @@
+# ==============================================================================
+# DERMA-FED AI — Deployment-Specific Backend Requirements (Render Free / CPU)
+# ==============================================================================
+# Control-plane dependencies ONLY for source-only FastAPI startup (< 150 MB target).
+# Excludes Streamlit, Flower, pandas, seaborn, scikit-learn, and CUDA PyTorch wheels.
+# When deployed source-only without .pt weights, /api/health, /api/federated-status,
+# and /api/evaluation-summary operate safely while inference routes fail closed (503).
+
+# --- CONTROL-PLANE DEPENDENCIES (Active for Source-Only Metadata Hosting) ---
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+python-multipart>=0.0.9,<1.0.0
+pyyaml>=6.0,<7.0
+pillow>=10.3.0,<14.0.0
+numpy>=1.26.0,<3.0.0
+
+# --- OPTIONAL ML / XAI / PDF DEPENDENCIES (Uncomment ONLY on Hosts With >= 1-2 GB RAM & .pt Weights) ---
+# Official PyTorch CPU wheel index avoids multi-GB Linux CUDA/cuDNN/triton wheels:
+# --extra-index-url https://download.pytorch.org/whl/cpu
+# torch>=2.2.0,<3.0.0
+# torchvision>=0.17.0,<1.0.0
+# timm>=0.9.16,<2.0.0
+# opencv-python-headless>=4.9.0,<6.0.0
+# grad-cam>=1.4.8,<2.0.0
+# matplotlib>=3.8.0,<4.0.0
+# fpdf2>=2.7.9,<3.0.0

@@ -1,20 +1,14 @@
-import os
+from collections import OrderedDict
+from functools import wraps
 import hashlib
 import logging
+import os
 import threading
 import time
-import torch
-import torch.nn.functional as F
-import numpy as np
-from collections import OrderedDict
-import streamlit as st
-from models.lightweight_vit import get_lightweight_vit
-from models.baseline_vit import get_baseline_vit
+
 from utils.constants import CLASS_NAMES
 
 logger = logging.getLogger("derma_fed.model_loader")
-
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 SUPPORTED_ENGINE_MODES = ("b5_baseline", "a1_dual_research")
 DEFAULT_ENGINE_MODE = "b5_baseline"
@@ -28,6 +22,54 @@ EXPECTED_PRODUCTION_ARTIFACT_SHA256 = {
 
 _A1_LOADER_LOCK = threading.RLock()
 _A1_CACHE = None
+_DEVICE_LOCK = threading.RLock()
+_CACHED_DEVICE = None
+
+
+def _resource_cache(func):
+    """Thread-safe drop-in resource cache decorator with `.clear()` (zero Streamlit dependency)."""
+    lock = threading.RLock()
+    sentinel = object()
+    state = {"value": sentinel}
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        if not args and not kwargs:
+            with lock:
+                if state["value"] is sentinel:
+                    state["value"] = func()
+                return state["value"]
+        return func(*args, **kwargs)
+
+    def clear():
+        with lock:
+            state["value"] = sentinel
+
+    wrapper.clear = clear
+    return wrapper
+
+
+def get_device():
+    """Lazily resolves PyTorch compute device without eagerly importing torch on startup."""
+    global _CACHED_DEVICE
+    with _DEVICE_LOCK:
+        if _CACHED_DEVICE is None:
+            import torch
+            _CACHED_DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        return _CACHED_DEVICE
+
+
+def __getattr__(name: str):
+    """Lazily exposes optional `torch` / `DEVICE` attributes for backward compatibility & test patching."""
+    if name == "torch":
+        import torch
+        globals()["torch"] = torch
+        return torch
+    if name == "DEVICE":
+        dev = get_device()
+        globals()["DEVICE"] = dev
+        return dev
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _sha256_file(path: str) -> str:
@@ -66,94 +108,21 @@ def clear_a1_dual_engine_cache() -> None:
         _A1_CACHE = None
 
 
-@st.cache_resource
-def load_final_model():
-    """
-    Loads the active MobileViT-XS model checkpoint:
-    1. Phase B exp_b5 Round 11 (`checkpoints/phase_b_exp_b5/model_b5_round11.pt`) unless
-       `DERMA_USE_PHASE47_ROLLBACK=1` is set.
-    2. Reversibly falls back to preserved Phase 47 checkpoint (`best_recalibrated_model.pt`).
-
-    Returns:
-        tuple: (model in eval mode with 0 trainable parameters, status_message)
-    """
+def _model_candidate_paths() -> list[str]:
     phase47_paths = [
         os.path.join("experiments", "ham10000_phase47_recovery", "checkpoints", "best_recalibrated_model.pt"),
         os.path.join("checkpoints", "best_recalibrated_model.pt"),
         os.path.join("checkpoints", "ham10000_phase24_calibration_backbone_best.pt"),
     ]
     if _is_phase47_rollback():
-        candidate_paths = phase47_paths
-    else:
-        candidate_paths = [
-            os.path.join("checkpoints", "phase_b_exp_b5", "model_b5_round11.pt"),
-            *phase47_paths,
-        ]
+        return phase47_paths
+    return [
+        os.path.join("checkpoints", "phase_b_exp_b5", "model_b5_round11.pt"),
+        *phase47_paths,
+    ]
 
-    model = None
-    status_msg = ""
-    loaded = False
 
-    for ckpt_path in candidate_paths:
-        if os.path.exists(ckpt_path):
-            try:
-                ckpt = torch.load(ckpt_path, map_location=DEVICE, weights_only=False)
-                if isinstance(ckpt, dict):
-                    if "model_state_dict" in ckpt:
-                        state_dict = ckpt["model_state_dict"]
-                    elif "backbone_state_dict" in ckpt:
-                        state_dict = ckpt["backbone_state_dict"]
-                    else:
-                        state_dict = ckpt
-                else:
-                    state_dict = ckpt
-
-                cleaned_state = OrderedDict()
-                for k, v in state_dict.items():
-                    key_name = k.replace("module.", "")
-                    cleaned_state[key_name] = v
-
-                ckpt_variant = ckpt.get("head_variant") if isinstance(ckpt, dict) else None
-                if ckpt_variant == "b5_cosine" or "cosine_weight" in cleaned_state:
-                    head_variant = "b5_cosine"
-                else:
-                    head_variant = "phase47_bn"
-
-                model = get_lightweight_vit(num_classes=7, pretrained=False, head_variant=head_variant)
-                if head_variant == "b5_cosine" or "classifier.weight" in cleaned_state:
-                    model.load_state_dict(cleaned_state, strict=True)
-                else:
-                    model.load_state_dict(cleaned_state, strict=False)
-
-                status_msg = f"Successfully loaded model checkpoint ({head_variant}): '{ckpt_path}'"
-                loaded = True
-                break
-            except Exception as e:
-                status_msg = f"Error loading checkpoint '{ckpt_path}': {e}"
-
-    if not loaded or model is None:
-        model = get_lightweight_vit(num_classes=7, pretrained=False, head_variant="b5_cosine")
-        status_msg = "Warning: No valid model checkpoint found. Initialized with default weights."
-
-    # Freeze all parameters
-    for param in model.parameters():
-        param.requires_grad = False
-
-    model.to(DEVICE)
-    model.eval()
-    return model, status_msg
-
-@st.cache_resource
-def load_federated_prototypes():
-    """
-    Loads the active 320-D prototype matrix ([7, 320]):
-    1. Phase B exp_b5 Round 11 `W_norm` prototypes (`checkpoints/phase_b_exp_b5/prototypes_b5_round11.pt`)
-       unless `DERMA_USE_PHASE47_ROLLBACK=1` is set.
-    2. Fallback to preserved Phase 47 recovery prototypes or Phase 33/36 fallbacks.
-
-    Returns:
-        tuple: (torch.Tensor of shape [7, 320], status_message)
-    """
+def _proto_candidate_paths() -> list[str]:
     phase47_proto_paths = [
         os.path.join("experiments", "ham10000_phase47_recovery", "checkpoints", "phase47_federated_prototypes.pt"),
         os.path.join("checkpoints", "phase47_federated_prototypes.pt"),
@@ -161,51 +130,142 @@ def load_federated_prototypes():
         os.path.join("experiments", "ham10000_phase36_gradcam", "metrics", "global_prototypes.pt"),
     ]
     if _is_phase47_rollback():
-        candidate_paths = phase47_proto_paths
-    else:
-        candidate_paths = [
-            os.path.join("checkpoints", "phase_b_exp_b5", "prototypes_b5_round11.pt"),
-            *phase47_proto_paths,
-        ]
-    
+        return phase47_proto_paths
+    return [
+        os.path.join("checkpoints", "phase_b_exp_b5", "prototypes_b5_round11.pt"),
+        *phase47_proto_paths,
+    ]
+
+
+def has_required_model_artifacts() -> tuple[bool, bool]:
+    """Checks whether model and prototype checkpoints exist on disk without importing PyTorch."""
+    has_model = any(os.path.exists(p) for p in _model_candidate_paths())
+    has_proto = any(os.path.exists(p) for p in _proto_candidate_paths())
+    return has_model, has_proto
+
+
+@_resource_cache
+def load_final_model():
+    """
+    Loads the active MobileViT-XS model checkpoint lazily:
+    1. Checks checkpoint path existence BEFORE importing torch or MobileViT.
+    2. Returns `(None, warning)` fail-closed when artifacts are absent (never initializes blank weights).
+    """
+    candidate_paths = _model_candidate_paths()
+    existing_paths = [p for p in candidate_paths if os.path.exists(p)]
+    if not existing_paths:
+        return None, "Warning: No valid model checkpoint found. Fail-closed: skipping blank MobileViT allocation."
+
+    import torch
+    from models.lightweight_vit import get_lightweight_vit
+
+    torch_mod = globals().get("torch", torch)
+    device = get_device()
+    model = None
+    status_msg = ""
+    loaded = False
+
+    for ckpt_path in existing_paths:
+        try:
+            ckpt = torch_mod.load(ckpt_path, map_location=device, weights_only=False)
+            if isinstance(ckpt, dict):
+                if "model_state_dict" in ckpt:
+                    state_dict = ckpt["model_state_dict"]
+                elif "backbone_state_dict" in ckpt:
+                    state_dict = ckpt["backbone_state_dict"]
+                else:
+                    state_dict = ckpt
+            else:
+                state_dict = ckpt
+
+            cleaned_state = OrderedDict()
+            for k, v in state_dict.items():
+                key_name = k.replace("module.", "")
+                cleaned_state[key_name] = v
+
+            ckpt_variant = ckpt.get("head_variant") if isinstance(ckpt, dict) else None
+            if ckpt_variant == "b5_cosine" or "cosine_weight" in cleaned_state:
+                head_variant = "b5_cosine"
+            else:
+                head_variant = "phase47_bn"
+
+            model = get_lightweight_vit(num_classes=7, pretrained=False, head_variant=head_variant)
+            if head_variant == "b5_cosine" or "classifier.weight" in cleaned_state:
+                model.load_state_dict(cleaned_state, strict=True)
+            else:
+                model.load_state_dict(cleaned_state, strict=False)
+
+            status_msg = f"Successfully loaded model checkpoint ({head_variant}): '{ckpt_path}'"
+            loaded = True
+            break
+        except Exception as e:
+            status_msg = f"Error loading checkpoint '{ckpt_path}': {e}"
+
+    if not loaded or model is None:
+        return None, status_msg or "Warning: No valid model checkpoint found."
+
+    # Freeze all parameters
+    for param in model.parameters():
+        param.requires_grad = False
+
+    model.to(device)
+    model.eval()
+    return model, status_msg
+
+
+@_resource_cache
+def load_federated_prototypes():
+    """
+    Loads the active 320-D prototype matrix ([7, 320]) lazily:
+    Checks checkpoint existence BEFORE importing torch or numpy.
+    Returns `(None, warning)` fail-closed when artifacts are absent.
+    """
+    candidate_paths = _proto_candidate_paths()
+    existing_paths = [p for p in candidate_paths if os.path.exists(p)]
+    if not existing_paths:
+        return None, "Warning: Global prototype checkpoint not found. Fail-closed: skipping tensor allocation."
+
+    import numpy as np
+    import torch
+
+    torch_mod = globals().get("torch", torch)
+    device = get_device()
     proto_tensor = None
     status_msg = ""
 
-    for path in candidate_paths:
-        if os.path.exists(path):
-            try:
-                data = torch.load(path, map_location=DEVICE, weights_only=False)
-                if isinstance(data, dict):
-                    if "federated_prototypes" in data:
-                        fp_val = data["federated_prototypes"]
-                        if isinstance(fp_val, torch.Tensor):
-                            proto_tensor = fp_val.to(DEVICE).float()
-                        else:
-                            proto_tensor = torch.tensor(np.array(fp_val), dtype=torch.float32).to(DEVICE)
-                    elif "fed_prototypes" in data:
-                        fp_dict = data["fed_prototypes"]
-                        proto_arr = np.array([fp_dict[c] for c in range(7)], dtype=np.float32)
-                        proto_tensor = torch.tensor(proto_arr, dtype=torch.float32).to(DEVICE)
+    for path in existing_paths:
+        try:
+            data = torch_mod.load(path, map_location=device, weights_only=False)
+            if isinstance(data, dict):
+                if "federated_prototypes" in data:
+                    fp_val = data["federated_prototypes"]
+                    if isinstance(fp_val, torch_mod.Tensor):
+                        proto_tensor = fp_val.to(device).float()
                     else:
-                        proto_arr = np.array([data[c] for c in range(7)], dtype=np.float32)
-                        proto_tensor = torch.tensor(proto_arr, dtype=torch.float32).to(DEVICE)
-                    status_msg = f"Successfully loaded federated prototypes from '{path}'"
-                    break
-                elif isinstance(data, torch.Tensor):
-                    proto_tensor = data.to(DEVICE).float()
-                    status_msg = f"Successfully loaded federated prototypes tensor from '{path}'"
-                    break
-            except Exception as e:
-                status_msg = f"Failed reading prototypes from '{path}': {e}"
+                        proto_tensor = torch_mod.tensor(np.array(fp_val), dtype=torch_mod.float32).to(device)
+                elif "fed_prototypes" in data:
+                    fp_dict = data["fed_prototypes"]
+                    proto_arr = np.array([fp_dict[c] for c in range(7)], dtype=np.float32)
+                    proto_tensor = torch_mod.tensor(proto_arr, dtype=torch_mod.float32).to(device)
+                else:
+                    proto_arr = np.array([data[c] for c in range(7)], dtype=np.float32)
+                    proto_tensor = torch_mod.tensor(proto_arr, dtype=torch_mod.float32).to(device)
+                status_msg = f"Successfully loaded federated prototypes from '{path}'"
+                break
+            elif isinstance(data, torch_mod.Tensor):
+                proto_tensor = data.to(device).float()
+                status_msg = f"Successfully loaded federated prototypes tensor from '{path}'"
+                break
+        except Exception as e:
+            status_msg = f"Failed reading prototypes from '{path}': {e}"
 
     if proto_tensor is None:
-        # Fallback to zero prototypes if checkpoint missing
-        proto_tensor = torch.zeros((7, 320), dtype=torch.float32).to(DEVICE)
-        status_msg = "Warning: Global prototype checkpoint not found. Using zero initialization."
+        return None, status_msg or "Warning: Global prototype checkpoint could not be loaded."
 
     return proto_tensor, status_msg
 
-@st.cache_resource
+
+@_resource_cache
 def load_selected_model(model_name="Lightweight MobileViT"):
     """
     Backward compatibility loader for legacy code & test suites.
@@ -213,6 +273,11 @@ def load_selected_model(model_name="Lightweight MobileViT"):
     if "MobileViT" in model_name or "Lightweight" in model_name:
         return load_final_model()
     else:
+        import torch
+        from models.baseline_vit import get_baseline_vit
+
+        torch_mod = globals().get("torch", torch)
+        device = get_device()
         model = get_baseline_vit(num_classes=7)
         candidate_paths = [
             os.path.join("checkpoints", "exp1_vit_fedavg.pt"),
@@ -225,7 +290,7 @@ def load_selected_model(model_name="Lightweight MobileViT"):
         for path in candidate_paths:
             if os.path.exists(path):
                 try:
-                    state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
+                    state_dict = torch_mod.load(path, map_location=device, weights_only=True)
                     model.load_state_dict(state_dict, strict=False)
                     loaded_path = path
                     status_msg = f"Successfully loaded checkpoint: '{path}'"
@@ -234,7 +299,7 @@ def load_selected_model(model_name="Lightweight MobileViT"):
                     status_msg = f"Failed loading '{path}': {e}"
         if loaded_path is None:
             status_msg = f"No pre-trained checkpoint found for '{model_name}'."
-        model.to(DEVICE)
+        model.to(device)
         model.eval()
         return model, status_msg
 

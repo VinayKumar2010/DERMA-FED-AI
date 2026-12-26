@@ -3,31 +3,23 @@ FastAPI Router exposing UI endpoints: /api/health, /api/analyze, /api/explain, /
 Calls EXISTING Python inference core without duplicating or refactoring ML code.
 """
 
+from __future__ import annotations
+
+import base64
+from collections import deque
+import datetime
 import io
+import logging
 import os
 import re
-import time
-import base64
 import secrets
-import logging
-import datetime
 import threading
-import numpy as np
-import torch
+import time
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from PIL import Image, ImageOps
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Response, Request, Depends
 
 from utils.constants import CLASS_NAMES, FULL_CLASS_NAMES
-from utils.preprocessing import preprocess_uploaded_image
-from utils.explainability import (
-    predict_with_federated_prototypes,
-    extract_feature,
-    generate_gradcam,
-    compute_canonical_prototype_metrics,
-    GRADCAM_TARGET_LAYER_NAME,
-)
 from utils.patient_explanations import PATIENT_EXPLANATIONS, NEXT_STEPS_GUIDANCE
-from utils.pdf_generator import generate_analysis_report_pdf
 from utils.ood_gate import (
     get_ood_runtime_config,
     get_ood_gate_status,
@@ -35,8 +27,8 @@ from utils.ood_gate import (
     disabled_domain_validation_payload,
     build_ood_rejection_detail,
 )
-from app.model_loader import (
-    DEVICE,
+from backend.model_loader import (
+    get_device,
     get_selected_engine_mode,
     _is_phase47_rollback,
     load_final_model,
@@ -44,6 +36,8 @@ from app.model_loader import (
     load_a1_dual_engine,
     clear_a1_dual_engine_cache,
 )
+
+GRADCAM_TARGET_LAYER_NAME = "backbone.final_conv (MobileViT-XS)"
 
 logger = logging.getLogger("derma_fed.api")
 if not logger.handlers:
@@ -62,7 +56,7 @@ Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 async def verify_api_key(request: Request):
     """
-    Optional X-DERMA-API-KEY authentication dependency.
+    Protected compute-route authentication dependency (POST /analyze, /explain, /report).
     - When DERMA_API_KEY env var is configured, validates X-DERMA-API-KEY header via constant-time compare.
     - When DERMA_ENV=production without DERMA_API_KEY configured, fails closed (HTTP 503).
     - When DERMA_API_KEY is unset in development mode, permits local workstation traffic cleanly.
@@ -86,7 +80,54 @@ async def verify_api_key(request: Request):
             detail="Unauthorized: Valid X-DERMA-API-KEY header required."
         )
 
-router = APIRouter(dependencies=[Depends(verify_api_key)])
+
+_RATE_LIMIT_LOCK = threading.Lock()
+_PUBLIC_RATE_WINDOWS: dict[str, deque[float]] = {}
+
+
+def _is_production_mode() -> bool:
+    return os.environ.get("DERMA_ENV", "development").strip().lower() == "production"
+
+
+def _sanitize_public_ood_status(ood_status: dict) -> dict:
+    """Removes verbose path/internal error details from public health output in production."""
+    if not _is_production_mode() or not isinstance(ood_status, dict):
+        return ood_status
+    sanitized = dict(ood_status)
+    if sanitized.get("error"):
+        sanitized["error"] = "OOD domain gate artifact unavailable."
+    return sanitized
+
+
+async def rate_limit_public_routes(request: Request):
+    """Lightweight sliding-window rate limiter protecting public read-only metadata routes."""
+    try:
+        limit = int(os.environ.get("DERMA_PUBLIC_RATE_LIMIT_PER_MIN", "120"))
+    except ValueError:
+        limit = 120
+    if limit <= 0:
+        return
+
+    forwarded_for = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    client_ip = forwarded_for or (request.client.host if request.client else "unknown")
+    now = time.monotonic()
+    cutoff = now - 60.0
+
+    with _RATE_LIMIT_LOCK:
+        window = _PUBLIC_RATE_WINDOWS.setdefault(client_ip, deque())
+        while window and window[0] < cutoff:
+            window.popleft()
+        if len(window) >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail="Too Many Requests: Public metadata rate limit exceeded. Please retry shortly.",
+            )
+        window.append(now)
+
+
+public_router = APIRouter(dependencies=[Depends(rate_limit_public_routes)])
+protected_router = APIRouter(dependencies=[Depends(verify_api_key)])
+router = APIRouter()
 
 WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -355,7 +396,7 @@ def _load_engine_status():
                     logger.info(
                         "Engine initialized: mode=a1_dual_research (OOD=B5_R11, Clf=%s, device=%s)",
                         _ENGINE_METADATA["active_classifier_id"],
-                        DEVICE,
+                        get_device(),
                     )
                 except Exception as exc:
                     clear_a1_dual_engine_cache()
@@ -378,12 +419,11 @@ def _load_engine_status():
                 _INIT_COUNT += 1
                 m, m_msg = load_final_model()
                 p, p_msg = load_federated_prototypes()
-                m_ok = isinstance(m_msg, str) and m_msg.startswith("Successfully loaded")
-                p_ok = (
-                    isinstance(p_msg, str)
-                    and p_msg.startswith("Successfully loaded")
-                    and bool(torch.any(p != 0).item())
-                )
+                m_ok = m is not None and isinstance(m_msg, str) and m_msg.startswith("Successfully loaded")
+                p_ok = False
+                if p is not None and isinstance(p_msg, str) and p_msg.startswith("Successfully loaded"):
+                    import torch
+                    p_ok = bool(torch.any(p != 0).item())
                 _MODEL = m
                 _OOD_MODEL = m
                 _PROTOTYPES = p
@@ -399,10 +439,9 @@ def _load_engine_status():
                     "error": None if (m_ok and p_ok) else (m_msg or p_msg),
                 }
                 logger.info(
-                    "Engine initialized: mode=b5_baseline (model_loaded=%s, prototypes_loaded=%s, device=%s)",
+                    "Engine initialized: mode=b5_baseline (model_loaded=%s, prototypes_loaded=%s)",
                     m_ok,
                     p_ok,
-                    DEVICE,
                 )
     return _MODEL, _PROTOTYPES, _ENGINE_STATUS
 
@@ -460,6 +499,7 @@ def _get_checkpoint_client_metadata():
     for p in proto_candidates:
         if os.path.exists(p):
             try:
+                import torch
                 mtime = os.path.getmtime(p)
                 last_sync_ts = datetime.datetime.fromtimestamp(mtime, tz=datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
                 ckpt_data = torch.load(p, map_location="cpu", weights_only=False)
@@ -472,13 +512,14 @@ def _get_checkpoint_client_metadata():
 
     return counts_by_client, last_sync_ts
 
-@router.get("/health")
+@public_router.get("/health")
 def health_check():
-    """Health check validating ML model engine, active dual/baseline identity, and OOD gate readiness."""
+    """Public non-sensitive health check validating ML model engine and OOD gate readiness."""
     try:
-        ood_status = get_ood_gate_status()
+        ood_status = _sanitize_public_ood_status(get_ood_gate_status())
         model, prototypes, st = _load_engine_status()
         engine_mode = st.get("engine_mode", "b5_baseline")
+        is_prod = _is_production_mode()
 
         if engine_mode == "invalid_config":
             return {
@@ -490,7 +531,7 @@ def health_check():
                 "prototypes_loaded": False,
                 "model": "Unavailable (invalid DERMA_CLASSIFIER_BACKEND configuration)",
                 "ood_gate": ood_status,
-                "detail": st.get("error") or "Unsupported engine identifier configured.",
+                "detail": "Unsupported engine identifier configured." if is_prod else (st.get("error") or "Unsupported engine identifier configured."),
             }
 
         if not st["model_loaded"] or not st["prototypes_loaded"] or model is None or prototypes is None:
@@ -505,8 +546,12 @@ def health_check():
                 "model": "Unavailable (missing, corrupted, or hash-mismatched checkpoint artifacts)",
                 "ood_gate": ood_status,
                 "detail": (
-                    st.get("error")
-                    or "Required model checkpoint and/or prototype weights are unavailable or unreadable. Inference endpoints return HTTP 503."
+                    "Required model checkpoint and/or prototype weights are unavailable. Inference endpoints return HTTP 503."
+                    if is_prod
+                    else (
+                        st.get("error")
+                        or "Required model checkpoint and/or prototype weights are unavailable or unreadable. Inference endpoints return HTTP 503."
+                    )
                 ),
             }
 
@@ -565,7 +610,7 @@ def health_check():
             detail="Internal diagnostic engine error during health verification."
         )
 
-@router.get("/federated-status")
+@public_router.get("/federated-status")
 def get_federated_status():
     """
     Returns authentic federated network, client counts, and privacy status
@@ -700,7 +745,7 @@ def get_federated_status():
         )
 
 
-@router.get("/evaluation-summary")
+@public_router.get("/evaluation-summary")
 def get_evaluation_summary():
     """
     Read-only endpoint serving verified held-out test evaluation metrics (N=1,494)
@@ -1044,6 +1089,8 @@ def _sanitize_meta_text(value: str | None, max_len: int = 32) -> str | None:
 
 def _extract_shared_384_and_320(model, input_tensor):
     """Single MobileViT-XS backbone pass producing both 384-D OOD features and exact 320-D features."""
+    import torch
+
     device = next(model.parameters()).device
     x = input_tensor.to(device)
     model.eval()
@@ -1060,6 +1107,8 @@ def _extract_shared_384_and_320(model, input_tensor):
 def _extract_ood_f384_only(ood_model, input_tensor):
     """Extracts 384-D OOD feature vector cleanly from isolated OOD backbone without invoking classifier head."""
     global _OOD_INVOCATIONS
+    import torch
+
     device = next(ood_model.parameters()).device
     x = input_tensor.to(device)
     ood_model.eval()
@@ -1078,6 +1127,8 @@ def _extract_ood_f384_only(ood_model, input_tensor):
 def _extract_classifier_z320_only(clf_model, input_tensor):
     """Extracts 320-D classification embedding cleanly from Exp 3 / active classifier (never called on Zone 1)."""
     global _CLF_INVOCATIONS
+    import torch
+
     device = next(clf_model.parameters()).device
     x = input_tensor.to(device)
     clf_model.eval()
@@ -1095,6 +1146,8 @@ def _extract_classifier_z320_only(clf_model, input_tensor):
 
 def _compute_advisory_image_quality(pil_img: Image.Image) -> dict:
     """Computes purely advisory capture-quality observations without blocking valid dark tones or gel glare."""
+    import numpy as np
+
     sample = pil_img.resize((128, 128), Image.Resampling.BILINEAR)
     arr = np.asarray(sample, dtype=np.float32)
     lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
@@ -1151,6 +1204,10 @@ def _extract_features_and_enforce_ood(model, prototypes, input_tensor, pil_img):
     Returns (inferred_idx, distances_np, domain_validation, feat_ms).
     """
     global _OOD_INVOCATIONS, _CLF_INVOCATIONS
+    import numpy as np
+    import torch
+    from utils.explainability import predict_with_federated_prototypes
+
     ood_cfg = get_ood_runtime_config()
     is_a1 = (_ACTIVE_ENGINE_MODE == "a1_dual_research") and (_OOD_MODEL is not None) and (_OOD_MODEL is not model)
 
@@ -1263,7 +1320,7 @@ def _extract_features_and_enforce_ood(model, prototypes, input_tensor, pil_img):
     return inferred_idx, distances, disabled_domain_validation_payload(), (t_feat_end - t_feat_start) * 1000.0
 
 
-@router.post("/analyze")
+@protected_router.post("/analyze")
 async def analyze_image(request: Request, file: UploadFile = File(...)):
     """
     Executes non-parametric federated prototype inference on uploaded dermoscopic image.
@@ -1273,11 +1330,15 @@ async def analyze_image(request: Request, file: UploadFile = File(...)):
     """
     try:
         t_total_start = time.perf_counter()
-        model, prototypes = get_ml_engine()
 
-        # 1. Stream-validate upload (<= 10 MB, magic bytes, verified JPEG/PNG/WEBP) and preprocess
+        # 1. Stream-validate upload (<= 10 MB, magic bytes, verified JPEG/PNG/WEBP, >= 128px) BEFORE model checks
         t_prep_start = time.perf_counter()
         _, pil_img = await read_validated_image_upload(request, file)
+        model, prototypes = get_ml_engine()
+
+        from utils.explainability import compute_canonical_prototype_metrics
+        from utils.preprocessing import preprocess_uploaded_image
+
         input_tensor, _ = preprocess_uploaded_image(pil_img)
         t_prep_end = time.perf_counter()
 
@@ -1350,7 +1411,7 @@ async def analyze_image(request: Request, file: UploadFile = File(...)):
             detail="Internal diagnostic processing error. Please verify your specimen and try again."
         )
 
-@router.post("/explain")
+@protected_router.post("/explain")
 async def explain_image(
     request: Request,
     file: UploadFile = File(...),
@@ -1368,8 +1429,11 @@ async def explain_image(
                 detail=f"Invalid parameter: pred_class_idx must be between 0 and {len(CLASS_NAMES) - 1}."
             )
 
-        model, prototypes = get_ml_engine()
         _, pil_img = await read_validated_image_upload(request, file)
+        model, prototypes = get_ml_engine()
+        from utils.explainability import compute_canonical_prototype_metrics, generate_gradcam
+        from utils.preprocessing import preprocess_uploaded_image
+
         input_tensor, _ = preprocess_uploaded_image(pil_img)
 
         inferred_idx, distances, domain_validation, _ = _extract_features_and_enforce_ood(
@@ -1438,7 +1502,7 @@ async def explain_image(
             detail="Internal explainability generation error. Please retry."
         )
 
-@router.post("/report")
+@protected_router.post("/report")
 async def generate_report(
     request: Request,
     file: UploadFile = File(...),
@@ -1453,8 +1517,11 @@ async def generate_report(
     Returns application/pdf byte stream (`derma_fed_analysis_report.pdf`).
     """
     try:
-        model, prototypes = get_ml_engine()
         contents, pil_img = await read_validated_image_upload(request, file)
+        model, prototypes = get_ml_engine()
+        from utils.explainability import compute_canonical_prototype_metrics, generate_gradcam
+        from utils.pdf_generator import generate_analysis_report_pdf
+        from utils.preprocessing import preprocess_uploaded_image
 
         input_tensor, _ = preprocess_uploaded_image(pil_img)
         pred_idx, distances, domain_validation, _ = _extract_features_and_enforce_ood(
@@ -1509,3 +1576,7 @@ async def generate_report(
             status_code=500,
             detail="Internal dossier PDF generation error. Please retry."
         )
+
+
+router.include_router(public_router)
+router.include_router(protected_router)

@@ -228,8 +228,13 @@ export default function Home({
           message: err.detailText || err.message,
           domainValidation: err.domainValidation,
         });
+        setActiveTab('analyze');
+      } else {
+        if (setDomainRejection) setDomainRejection(null);
+        setAnalysisError(
+          err?.message || 'Unable to connect to the DERMA-FED AI inference backend.'
+        );
       }
-      setActiveTab('analyze');
     } finally {
       setIsAnalyzing(false);
     }

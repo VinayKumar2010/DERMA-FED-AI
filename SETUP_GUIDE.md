@@ -2,7 +2,7 @@
 
 This guide describes how to set up, launch, configure, and verify the **DERMA-FED AI** FastAPI + React/Vite workstation on **Windows 10/11**.
 
-> **Source-Only Export & Dependency Audit Note:** This clean source export excludes `.pt` model checkpoints and dataset files (`-NC` / redistribution boundaries). Without locally supplied artifacts, the FastAPI backend boots in safe degraded mode (`/api/health` returns `model_ready: false`) and prediction/explainability/PDF endpoints fail closed with **`HTTP 503`**. In staging verification (`Phase 14.8–14.9`), frontend `npm ci` (`60` packages from `package-lock.json`), `npm run lint`, and `npm run build` passed; clean upstream `pip install -r requirements.txt`, `pip-audit`, and `npm audit` should be verified on your connected target host (see §7).
+> **Source-Only Export & Dependency Audit Note:** This clean source export excludes `.pt` model checkpoints and dataset files (`-NC` / redistribution boundaries). Without locally supplied artifacts, the FastAPI backend boots in safe degraded mode (`/api/health` returns `model_ready: false`), invalid uploads fail with `400/413/415/422`, and valid prediction/explainability/PDF requests fail closed with **`HTTP 503`**. In Phase 15.3 / 16.6 verification, frontend `npm ci` (`64` packages), `npm run lint` (`0` errors), `npm run build`, and `npm audit` (`0` vulnerabilities) passed; fresh Python `3.14.0` `requirements.txt` install + `pip check` passed with 1 unresolved upstream PyPI advisory on `pillow==13.0.0` (`CVE-2026-137940`, `fix=[]`, `PIL.ImageMath` unused). See §8–§9 for Render Static Site and control-plane hosting notes.
 
 ---
 
@@ -93,12 +93,14 @@ Open **`http://127.0.0.1:5173`** (or **`http://localhost:5173`**) in Chrome or E
 
 | Environment Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `DERMA_ENV` | `development` | Set to `production` to fail-closed (`HTTP 503`) if `DERMA_API_KEY` is unset and disable `/docs`, `/redoc`, and reload. |
-| `DERMA_API_KEY` | *(unset)* | Optional shared secret validated in constant time against `X-DERMA-API-KEY` header. Required when `DERMA_ENV=production`. |
+| `PORT` / `DERMA_PORT` | `8000` | Server listen port (`backend/main.py` checks hosting-injected `PORT`, then `DERMA_PORT`, then `8000`). |
+| `DERMA_ENV` | `development` | Set to `production` to fail-closed (`HTTP 503`) on protected `POST` routes (`/api/analyze`, `/api/explain`, `/api/report`) if `DERMA_API_KEY` is unset, sanitize public `GET /api/health` errors, and disable `/docs`, `/redoc`, and reload. |
+| `DERMA_API_KEY` | *(unset)* | Optional shared secret validated in constant time against `X-DERMA-API-KEY` header on protected `POST` compute routes. Required when `DERMA_ENV=production`. Never put this value in frontend `VITE_*` variables. |
+| `DERMA_PUBLIC_RATE_LIMIT_PER_MIN` | `120` | Per-IP sliding-window requests/minute limit on public read-only `GET` routes (`/api/health`, `/api/federated-status`, `/api/evaluation-summary`). |
 | `DERMA_RELOAD` | `false` | Enables `uvicorn` auto-reload in `backend/main.py` `__main__` only when `DERMA_ENV != "production"`. |
 | `DERMA_OOD_GATE_ENABLED` | `true` | Enables 384-D `P1.1_skin_sum` OOD dermoscopic domain gate by default (`false` restores legacy unvalidated parity). |
 | `DERMA_OOD_MODE` | `strict` | `strict` (default: EXIF-transposed + `>= 128×128 px` validated; Zone 1 `NON_DERMOSCOPIC_INPUT_REJECTED` & Zone 2 `DERMOSCOPIC_SUITABILITY_UNVERIFIED` both reject `HTTP 422`; missing OOD `HTTP 503`), `advisory` (Zone 2 warnings allowed), or `shadow` (silent log only). |
-| `CORS_EXTRA_ORIGINS` | *(unset)* | Comma-separated allowed CORS origins beyond approved dev ports (`5173`, `3000`, `8000`, `8080`). |
+| `CORS_EXTRA_ORIGINS` | *(unset)* | Comma-separated allowed CORS origins beyond approved local dev ports (`5173`, `3000`, `8000`, `8080`). Trailing slashes are trimmed and `*` wildcards are rejected. |
 | `DERMA_USE_PHASE47_ROLLBACK` | `0` | Set `1` to roll back model/evaluation metrics to legacy Phase 47 checkpoint. |
 
 ---
@@ -128,7 +130,7 @@ Open **`http://127.0.0.1:5173`** (or **`http://localhost:5173`**) in Chrome or E
 
 - **Windows Store Python symlink error in sandboxed shells (`Unable to create process`):** Ensure your shell runs in normal user mode where `.\venv\Scripts\python.exe` resolves its base Python 3.11 runtime.
 - **CORS blocked on custom Vite port (`5174`, etc.):** Run Vite explicitly on approved port `--port 5173` or `--port 3000`, or add the URL to `$env:CORS_EXTRA_ORIGINS`.
-- **`/api/health` returns `503 Service Unavailable`:** `DERMA_ENV=production` is set without `DERMA_API_KEY`. Either set `$env:DERMA_API_KEY` or leave `DERMA_ENV=development` for local demos.
+- **`POST /api/analyze`, `/api/explain`, or `/api/report` returns `503 Service Unavailable`:** Either (a) `DERMA_ENV=production` is set without `DERMA_API_KEY`, or (b) required `.pt` model/OOD checkpoints are absent from this source-only export.
 - **Online Staging Clean-Install & Security Verification (Run on Internet-Connected Host):**
   ```powershell
   python -m venv .venv_clean
@@ -140,3 +142,33 @@ Open **`http://127.0.0.1:5173`** (or **`http://localhost:5173`**) in Chrome or E
   pip-audit
   cd frontend && npm ci && npm audit && npm run build
   ```
+
+---
+
+## 8. Source-Only Frontend Hosting (Render Free Static Site)
+
+The frontend can be hosted separately as a static showcase without a live ML backend:
+
+| Setting | Value |
+| :--- | :--- |
+| **Root Directory** | `frontend` |
+| **Build Command** | `npm ci && npm run build` |
+| **Publish Directory** | `dist` |
+| **Optional Env Var** | `VITE_API_BASE_URL` *(only if connecting to a live API bridge; see `frontend/.env.example`)* |
+
+- **CRITICAL — No Browser Secrets:** **Never** put `DERMA_API_KEY` or any private server credential inside `VITE_*` variables or frontend JavaScript (`Vite` inlines all `VITE_*` variables into the public static JS bundle).
+- **Offline / No-Backend Behavior:** When `VITE_API_BASE_URL` is unset on a hosted static domain, `frontend/src/api/client.js` does not make fallback `:8000` calls; it reports an explicit backend-unavailable status (`HTTP 503` diagnostic error). Static hosting provides UI navigation, interactive Skin Anatomy SVG, client-side upload inspection, and local browser history only — it **does not** provide model inference.
+
+---
+
+## 9. Source-Only Backend Control-Plane Note (Experimental / Linux Unverified)
+
+A lightweight deployment manifest ([requirements-render.txt](requirements-render.txt)) isolates control-plane dependencies (`fastapi`, `uvicorn[standard]`, `python-multipart`, `pyyaml`, `pillow`, `numpy`) and defers PyTorch/XAI/PDF imports so `/api/health`, `/api/federated-status`, and `/api/evaluation-summary` can start without `.pt` weights:
+
+- **Proposed Render Start Command:** `uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1`
+- **Requirements File:** `requirements-render.txt`
+- **Important Limitations (Verified vs Unverified):**
+  - **Linux installation (`requirements-render.txt`) and Linux container RSS have NOT been verified** (measured `48.8–64.8 MB` control-plane RSS values were obtained on Windows only and must not be assumed identical on Linux).
+  - **Render Free Constraints:** Free web services spin down after `15` minutes of inactivity (`30–60s` cold starts), enforce a strict **`512 MB` RAM** ceiling, and provide an ephemeral filesystem.
+  - **No Live Inference in Source-Only Deployment:** `.pt` checkpoints are excluded (`POST /api/analyze`, `/api/explain`, and `/api/report` fail closed with `HTTP 503`), and full PyTorch + Torchvision + Timm + Grad-CAM + `.pt` weights exceed `512 MB` RAM.
+  - **No Free-Tier Guarantee:** Platform allowances (such as free bandwidth, build minutes, and instance hours) depend on Render's terms and may change or suspend at quota limits; keeping no payment method on file prevents overage billing rather than guaranteeing permanent zero-cost uptime.
