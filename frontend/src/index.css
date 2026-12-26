@@ -20,9 +20,9 @@ html.theme-light {
   --glass-window: linear-gradient(155deg, rgba(22, 88, 168, 0.30) 0%, rgba(16, 70, 142, 0.22) 55%, rgba(28, 98, 180, 0.26) 100%);
   --glass-panel: linear-gradient(155deg, rgba(26, 94, 176, 0.24) 0%, rgba(18, 76, 152, 0.16) 55%, rgba(44, 128, 206, 0.20) 100%);
   --glass-card: rgba(14, 62, 128, 0.24);
-  --glass-feature: rgba(216, 244, 255, 0.14);
-  --glass-feature-hover: rgba(222, 247, 255, 0.22);
-  --glass-header: linear-gradient(90deg, rgba(16, 68, 138, 0.40) 0%, rgba(36, 108, 190, 0.26) 58%, rgba(28, 96, 176, 0.22) 100%);
+  --glass-feature: rgba(12, 58, 122, 0.46);
+  --glass-feature-hover: rgba(16, 72, 148, 0.56);
+  --glass-header: linear-gradient(90deg, rgba(10, 48, 108, 0.62) 0%, rgba(18, 72, 148, 0.46) 58%, rgba(12, 54, 120, 0.52) 100%);
   --glass-nav: linear-gradient(180deg, rgba(240, 249, 255, 0.86) 0%, rgba(208, 235, 255, 0.76) 100%);
   --glass-chart: rgba(10, 42, 90, 0.44);
   --glass-nested-bg: rgba(12, 56, 118, 0.30);
@@ -295,6 +295,23 @@ html.theme-dark .nav-link-inactive:hover {
   background-color: rgba(255, 255, 255, 0.10) !important;
 }
 
+html.theme-dark .spatial-dock-capsule button.text-\[\#0E3A73\] {
+  color: #DCEEFF !important;
+}
+
+html.theme-dark .spatial-dock-capsule button.text-\[\#0E3A73\]:hover {
+  color: #FFFFFF !important;
+  background-color: rgba(255, 255, 255, 0.10) !important;
+}
+
+html.theme-dark .spatial-dock-capsule button.text-\[\#0E3A73\] svg {
+  color: #7DD3FC !important;
+}
+
+header .nav-brand-sub {
+  line-height: 1.25 !important;
+}
+
 /* =========================================================================
    PILL BUTTONS & INTERACTIVE CONTROLS
    ========================================================================= */
@@ -478,6 +495,11 @@ html.theme-dark .nav-link-inactive:hover {
 }
 
 /* Crisp White & Soft Ice Typography across All Frosted Surfaces */
+.lab-page-surface > div,
+footer {
+  text-shadow: var(--glass-text-shadow);
+}
+
 .lab-page-surface .text-\[\#FFFFFF\],
 .lab-page-surface .text-\[\#F5EFEB\],
 .lab-page-surface .text-\[\#E8EEF2\],
@@ -633,14 +655,9 @@ html.theme-dark .nav-link-inactive:hover {
    ========================================================================= */
 .welcome-hero-bg {
   background-color: #05142C;
-  background-image:
-    radial-gradient(ellipse 68% 62% at 78% 44%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 116, 180, 0.16) 44%, transparent 74%),
-    radial-gradient(ellipse 56% 58% at 18% 24%, rgba(34, 211, 238, 0.18) 0%, transparent 68%),
-    radial-gradient(ellipse 60% 34% at 50% 4%, rgba(186, 230, 253, 0.16) 0%, transparent 68%),
-    radial-gradient(ellipse 75% 42% at 50% 100%, rgba(14, 165, 233, 0.24) 0%, transparent 72%),
-    linear-gradient(145deg, #040F24 0%, #09244E 48%, #041028 100%);
+  background-image: url('/welcome_lab_bg.jpg');
   background-size: cover;
-  background-position: center;
+  background-position: 30% 42%;
   background-repeat: no-repeat;
 }
 
