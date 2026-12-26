@@ -23,7 +23,7 @@ html.theme-light {
   --glass-feature: rgba(216, 244, 255, 0.14);
   --glass-feature-hover: rgba(222, 247, 255, 0.22);
   --glass-header: linear-gradient(90deg, rgba(16, 68, 138, 0.40) 0%, rgba(36, 108, 190, 0.26) 58%, rgba(28, 96, 176, 0.22) 100%);
-  --glass-nav: linear-gradient(180deg, rgba(226, 242, 255, 0.56) 0%, rgba(182, 222, 252, 0.44) 100%);
+  --glass-nav: linear-gradient(180deg, rgba(240, 249, 255, 0.86) 0%, rgba(208, 235, 255, 0.76) 100%);
   --glass-chart: rgba(10, 42, 90, 0.44);
   --glass-nested-bg: rgba(12, 56, 118, 0.30);
   --glass-nested-deep: rgba(8, 42, 94, 0.38);
@@ -270,6 +270,20 @@ html.theme-dark .nav-brand-title {
 
 html.theme-dark .nav-brand-sub {
   color: #93C5FD !important;
+}
+
+/* Mobile header (< md) sits directly over cobalt laboratory backdrop without a white capsule */
+@media (max-width: 767px) {
+  html.theme-light header .nav-brand-title {
+    color: #F4F9FF !important;
+    text-shadow: 0 1px 6px rgba(4, 16, 40, 0.72);
+  }
+  html.theme-light header .nav-brand-title > span {
+    color: #7DD3FC !important;
+  }
+  html.theme-light header .nav-brand-sub {
+    color: #DCEEFF !important;
+  }
 }
 
 html.theme-dark .nav-link-inactive {
@@ -595,6 +609,16 @@ html.theme-dark .nav-link-inactive:hover {
   50% { filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.90)); }
 }
 
+@keyframes hudSlowSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.animate-hud-orbit {
+  animation: hudSlowSpin 28s linear infinite;
+  will-change: transform;
+}
+
 .animate-beam-scan {
   animation: beamScan 3.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
@@ -610,10 +634,11 @@ html.theme-dark .nav-link-inactive:hover {
 .welcome-hero-bg {
   background-color: #05142C;
   background-image:
-    radial-gradient(ellipse 68% 62% at 78% 44%, rgba(56, 189, 248, 0.24) 0%, rgba(14, 116, 180, 0.14) 44%, transparent 74%),
-    radial-gradient(ellipse 56% 58% at 18% 24%, rgba(34, 211, 238, 0.14) 0%, transparent 68%),
-    radial-gradient(ellipse 75% 42% at 50% 100%, rgba(14, 165, 233, 0.20) 0%, transparent 72%),
-    linear-gradient(140deg, #041026 0%, #09244E 48%, #04112B 100%);
+    radial-gradient(ellipse 68% 62% at 78% 44%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 116, 180, 0.16) 44%, transparent 74%),
+    radial-gradient(ellipse 56% 58% at 18% 24%, rgba(34, 211, 238, 0.18) 0%, transparent 68%),
+    radial-gradient(ellipse 60% 34% at 50% 4%, rgba(186, 230, 253, 0.16) 0%, transparent 68%),
+    radial-gradient(ellipse 75% 42% at 50% 100%, rgba(14, 165, 233, 0.24) 0%, transparent 72%),
+    linear-gradient(145deg, #040F24 0%, #09244E 48%, #041028 100%);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -773,7 +798,8 @@ html.theme-dark .nav-link-inactive:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-cinematic-scan,
-  .animate-emblem-glow {
+  .animate-emblem-glow,
+  .animate-hud-orbit {
     animation: none !important;
   }
 }

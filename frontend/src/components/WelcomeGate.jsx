@@ -131,39 +131,80 @@ export default function WelcomeGate({ onDoorsClosed, onComplete }) {
         }`}
       >
         {/* =========================================================================
-            EDGE-TO-EDGE PRIMARY HERO LABORATORY ENVIRONMENT (CSS + SVG FALLBACK)
+            EDGE-TO-EDGE STERILE CORRIDOR ARCHITECTURAL ENVIRONMENT (CSS + INLINE SVG)
             ========================================================================= */}
         <div
           aria-hidden="true"
           className="fixed inset-0 pointer-events-none z-0 welcome-hero-bg"
         />
 
-        {/* Desktop Original SVG Laboratory Grid & Concentric Optical HUD Backdrop */}
+        {/* Desktop Three-Plane Surgical & Research Laboratory Corridor SVG */}
         <svg
           aria-hidden="true"
           viewBox="0 0 1440 900"
           preserveAspectRatio="xMidYMid slice"
-          className="welcome-desktop-only fixed inset-0 w-full h-full pointer-events-none z-0 opacity-85"
+          className="welcome-desktop-only fixed inset-0 w-full h-full pointer-events-none z-0"
           fill="none"
         >
           <defs>
+            <linearGradient id="deskCeilingDiffuser" x1="720" y1="0" x2="720" y2="230" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.02" />
+            </linearGradient>
+            <linearGradient id="deskGlassBayL" x1="0" y1="90" x2="430" y2="620" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#08244E" stopOpacity="0.02" />
+            </linearGradient>
+            <linearGradient id="deskGlassBayR" x1="1440" y1="90" x2="1010" y2="620" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#08244E" stopOpacity="0.02" />
+            </linearGradient>
+            <linearGradient id="deskFloorPersp" x1="720" y1="585" x2="720" y2="900" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#BAE6FD" stopOpacity="0.46" />
+            </linearGradient>
             <linearGradient id="deskArcCyan" x1="680" y1="80" x2="1380" y2="780" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.10" />
-              <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#C5A878" stopOpacity="0.14" />
+              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.14" />
+              <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.58" />
+              <stop offset="100%" stopColor="#C5A878" stopOpacity="0.22" />
             </linearGradient>
             <radialGradient id="deskScannerHalo" cx="0.5" cy="0.5" r="0.5">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.28" />
-              <stop offset="65%" stopColor="#0284C7" stopOpacity="0.08" />
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.34" />
+              <stop offset="65%" stopColor="#0284C7" stopOpacity="0.12" />
               <stop offset="100%" stopColor="#041026" stopOpacity="0" />
             </radialGradient>
           </defs>
-          <line x1="0" y1="160" x2="1440" y2="160" stroke="#7DD3FC" strokeOpacity="0.06" strokeWidth="1" />
-          <line x1="0" y1="740" x2="1440" y2="740" stroke="#38BDF8" strokeOpacity="0.10" strokeWidth="1" />
-          <circle cx="1128" cy="404" r="320" fill="url(#deskScannerHalo)" />
-          <circle cx="1128" cy="404" r="274" stroke="url(#deskArcCyan)" strokeWidth="1.2" />
-          <circle cx="1128" cy="404" r="242" stroke="#7DD3FC" strokeOpacity="0.24" strokeWidth="1" strokeDasharray="10 14" />
-          <circle cx="1128" cy="404" r="212" stroke="#C5A878" strokeOpacity="0.22" strokeWidth="1" strokeDasharray="4 10" />
+
+          {/* Receding Architectural Ceiling Luminaire Canopy */}
+          <polygon points="310,0 1130,0 950,185 490,185" fill="url(#deskCeilingDiffuser)" />
+          <polygon points="500,24 940,24 892,98 548,98" stroke="#E0F2FE" strokeOpacity="0.36" strokeWidth="1.4" fill="url(#deskCeilingDiffuser)" />
+          <line x1="120" y1="0" x2="430" y2="270" stroke="#7DD3FC" strokeOpacity="0.28" strokeWidth="1.8" />
+          <line x1="330" y1="0" x2="510" y2="270" stroke="#BAE6FD" strokeOpacity="0.22" strokeWidth="1.2" />
+          <line x1="1110" y1="0" x2="930" y2="270" stroke="#BAE6FD" strokeOpacity="0.22" strokeWidth="1.2" />
+          <line x1="1320" y1="0" x2="1010" y2="270" stroke="#7DD3FC" strokeOpacity="0.28" strokeWidth="1.8" />
+
+          {/* Left & Right Frosted Glass Clean-Room Corridor Walls */}
+          <polygon points="0,70 430,240 430,590 0,760" fill="url(#deskGlassBayL)" stroke="#7DD3FC" strokeOpacity="0.30" strokeWidth="1.4" />
+          <line x1="150" y1="130" x2="150" y2="700" stroke="#BAE6FD" strokeOpacity="0.22" strokeWidth="1.2" />
+          <line x1="295" y1="186" x2="295" y2="644" stroke="#7DD3FC" strokeOpacity="0.24" strokeWidth="1.2" />
+          <polygon points="1440,70 1010,240 1010,590 1440,760" fill="url(#deskGlassBayR)" stroke="#BAE6FD" strokeOpacity="0.28" strokeWidth="1.4" />
+          <line x1="1290" y1="130" x2="1290" y2="700" stroke="#BAE6FD" strokeOpacity="0.20" strokeWidth="1.2" />
+
+          {/* Distant Airlock Bay Threshold & Polished Resin Floor Lines */}
+          <rect x="430" y="240" width="580" height="350" rx="18" stroke="#7DD3FC" strokeOpacity="0.22" strokeWidth="1.2" />
+          <line x1="0" y1="670" x2="1440" y2="670" stroke="url(#deskFloorPersp)" strokeWidth="1.1" />
+          <line x1="0" y1="775" x2="1440" y2="775" stroke="url(#deskFloorPersp)" strokeWidth="1.2" />
+          <line x1="430" y1="590" x2="30" y2="900" stroke="url(#deskFloorPersp)" strokeWidth="1.4" />
+          <line x1="600" y1="590" x2="420" y2="900" stroke="url(#deskFloorPersp)" strokeWidth="1.1" />
+          <line x1="840" y1="590" x2="1020" y2="900" stroke="url(#deskFloorPersp)" strokeWidth="1.1" />
+          <line x1="1010" y1="590" x2="1410" y2="900" stroke="url(#deskFloorPersp)" strokeWidth="1.4" />
+
+          {/* Precision Scanner Aperture HUD Concentric Calibration Rings */}
+          <circle cx="1128" cy="404" r="335" fill="url(#deskScannerHalo)" />
+          <circle cx="1128" cy="404" r="280" stroke="url(#deskArcCyan)" strokeWidth="1.5" />
+          <circle cx="1128" cy="404" r="246" stroke="#7DD3FC" strokeOpacity="0.34" strokeWidth="1.2" strokeDasharray="10 12" />
+          <circle cx="1128" cy="404" r="216" stroke="#C5A878" strokeOpacity="0.30" strokeWidth="1.1" strokeDasharray="4 10" />
+          <path d="M 832 404 H 856 M 1400 404 H 1424 M 1128 108 V 132 M 1128 676 V 700" stroke="#BAE6FD" strokeOpacity="0.52" strokeWidth="1.6" />
         </svg>
 
         {/* Mobile Deep Navy & Electric-Blue Cinematic Overlay */}
@@ -364,8 +405,8 @@ export default function WelcomeGate({ onDoorsClosed, onComplete }) {
             <div aria-hidden="true" className="welcome-scanner-stage">
               <div className="welcome-scanner-canvas">
                 {/* Concentric glowing HUD ring halo around mobile aperture */}
-                <div className="welcome-mobile-ring absolute -inset-2.5 rounded-full border border-[#38BDF8]/55 shadow-[0_0_18px_rgba(56,189,248,0.45)] pointer-events-none" />
-                <div className="welcome-mobile-ring absolute -inset-5 rounded-full border border-[#7DD3FC]/25 pointer-events-none" />
+                <div className="welcome-mobile-ring absolute -inset-2.5 rounded-full border border-[#38BDF8]/65 shadow-[0_0_20px_rgba(56,189,248,0.48)] pointer-events-none" />
+                <div className="welcome-mobile-ring absolute -inset-5 rounded-full border border-dashed border-[#7DD3FC]/35 pointer-events-none animate-hud-orbit" />
 
                 <div
                   data-scanner-beam-boundary
