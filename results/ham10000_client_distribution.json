@@ -1,0 +1,154 @@
+{
+  "hospital_A": {
+    "client_id": "hospital_A",
+    "hospital_name": "Hospital A",
+    "total_samples": 1577,
+    "train_samples": 812,
+    "val_samples": 388,
+    "test_samples": 377,
+    "class_breakdown_training": {
+      "MEL": {
+        "count": 51,
+        "percentage": 6.28
+      },
+      "NV": {
+        "count": 168,
+        "percentage": 20.69
+      },
+      "BCC": {
+        "count": 266,
+        "percentage": 32.76
+      },
+      "AKIEC": {
+        "count": 150,
+        "percentage": 18.47
+      },
+      "BKL": {
+        "count": 151,
+        "percentage": 18.6
+      },
+      "DF": {
+        "count": 11,
+        "percentage": 1.35
+      },
+      "VASC": {
+        "count": 15,
+        "percentage": 1.85
+      }
+    }
+  },
+  "hospital_B": {
+    "client_id": "hospital_B",
+    "hospital_name": "Hospital B",
+    "total_samples": 2849,
+    "train_samples": 2090,
+    "val_samples": 386,
+    "test_samples": 373,
+    "class_breakdown_training": {
+      "MEL": {
+        "count": 218,
+        "percentage": 10.43
+      },
+      "NV": {
+        "count": 1535,
+        "percentage": 73.44
+      },
+      "BCC": {
+        "count": 4,
+        "percentage": 0.19
+      },
+      "AKIEC": {
+        "count": 13,
+        "percentage": 0.62
+      },
+      "BKL": {
+        "count": 233,
+        "percentage": 11.15
+      },
+      "DF": {
+        "count": 18,
+        "percentage": 0.86
+      },
+      "VASC": {
+        "count": 69,
+        "percentage": 3.3
+      }
+    }
+  },
+  "hospital_C": {
+    "client_id": "hospital_C",
+    "hospital_name": "Hospital C",
+    "total_samples": 1165,
+    "train_samples": 408,
+    "val_samples": 384,
+    "test_samples": 373,
+    "class_breakdown_training": {
+      "MEL": {
+        "count": 115,
+        "percentage": 28.19
+      },
+      "NV": {
+        "count": 127,
+        "percentage": 31.13
+      },
+      "BCC": {
+        "count": 47,
+        "percentage": 11.52
+      },
+      "AKIEC": {
+        "count": 64,
+        "percentage": 15.69
+      },
+      "BKL": {
+        "count": 47,
+        "percentage": 11.52
+      },
+      "DF": {
+        "count": 8,
+        "percentage": 1.96
+      },
+      "VASC": {
+        "count": 0,
+        "percentage": 0.0
+      }
+    }
+  },
+  "hospital_D": {
+    "client_id": "hospital_D",
+    "hospital_name": "Hospital D",
+    "total_samples": 4424,
+    "train_samples": 3671,
+    "val_samples": 382,
+    "test_samples": 371,
+    "class_breakdown_training": {
+      "MEL": {
+        "count": 390,
+        "percentage": 10.62
+      },
+      "NV": {
+        "count": 2823,
+        "percentage": 76.9
+      },
+      "BCC": {
+        "count": 45,
+        "percentage": 1.23
+      },
+      "AKIEC": {
+        "count": 6,
+        "percentage": 0.16
+      },
+      "BKL": {
+        "count": 352,
+        "percentage": 9.59
+      },
+      "DF": {
+        "count": 42,
+        "percentage": 1.14
+      },
+      "VASC": {
+        "count": 13,
+        "percentage": 0.35
+      }
+    }
+  }
+}

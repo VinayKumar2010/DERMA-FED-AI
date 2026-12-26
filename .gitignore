@@ -1,0 +1,74 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python Virtual Environments & Bytecode
+venv/
+.venv/
+.venv*/
+env/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Frontend Dependencies, Build Outputs & Caches
+node_modules/
+dist/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Raw Datasets, Federated Partitions & OOD Training Data (Never Commit Raw Data)
+data/raw/
+data/federated/
+dataset/
+experiments/phase_b_ood_gate/phase2a_data/
+experiments/phase_b_ood_gate/phase2b_cache/
+experiments/**/cache_*/
+experiments/**/data/
+
+# Large Checkpoints, Model Weights, Backups & Archives
+*.zip
+backups/
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.h5
+*.onnx
+checkpoints/**/*.pt
+checkpoints/**/*.pth
+experiments/**/*.pt
+experiments/**/*.pth
+experiments/**/checkpoints/
+!checkpoints/.gitkeep
+
+# Temporary Logs, Generated PDFs, OS/Editor Artifacts & Ad-Hoc Screenshots
+logs/
+scratch/
+*.log
+*.pdf
+_tmp_*
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+screenshot.png
+home_*.png
+analyze_*.png
+report_*.png
+studio_*.png
+welcome_*.png
+dossier_*.png
+dual_column_*.png
+futuristic_*.png
+prototype_distance_*.png
+clinical_*.png
+privacy_monitor_open.png
+quality_inspector_open.png
+phase2_confusion_matrix.png

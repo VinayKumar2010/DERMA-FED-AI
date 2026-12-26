@@ -1,0 +1,46 @@
+MIT License (Original Project Source Code Only)
+
+Copyright (c) 2026 DERMA-FED AI Project Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software source code and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+================================================================================
+IMPORTANT SCOPE LIMITATION — EXCLUDED THIRD-PARTY DATA, MODELS & ASSETS
+================================================================================
+
+This MIT License applies STRICTLY to the original Python, JavaScript/React, CSS,
+configuration, and documentation text authored by the project contributors inside:
+  - app/
+  - backend/
+  - clients/
+  - models/
+  - server/
+  - utils/
+  - tests/
+  - frontend/src/ (excluding bundled third-party assets)
+
+This License DOES NOT grant any copyright, trademark, database, or redistribution
+rights to any external dataset, pretrained/fine-tuned model weights, or visual
+media assets referenced or used alongside the Software, including without limit:
+  1. HAM10000 (CC BY-NC 4.0 — Non-Commercial Research Only)
+  2. ISIC Archive BCN20000 (CC-BY-NC — Non-Commercial Research Only), SIIM-ISIC,
+     and HIBA collections (CC-BY, Hospital Italiano de Buenos Aires attribution)
+  3. FairFace 1.25 (CC BY 4.0) & MedMNIST+ (CC BY 4.0 / Apache 2.0)
+  4. COCO val2017 images (subject to individual Flickr Terms of Use)
+  5. Trained/derived PyTorch weights and prototype checkpoints (.pt artifacts
+     trained on Non-Commercial datasets inherit Non-Commercial constraints)
+  6. Unverified UI background artwork and third-party imagery (see
+     LICENSING_AND_PROVENANCE.md for exact asset provenance and restrictions)
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. THE SOFTWARE IS AN
+ACADEMIC RESEARCH PROTOTYPE AND IS NOT INTENDED FOR MEDICAL DIAGNOSIS OR
+CLINICAL USE.

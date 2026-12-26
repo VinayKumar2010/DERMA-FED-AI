@@ -1,0 +1,105 @@
+{
+  "seed": 42,
+  "selected_class_power": 0.5,
+  "training_info": {
+    "best_epoch": 29,
+    "best_val_ce": 0.04638789966702461,
+    "class_weights": [
+      0.49321088168637134,
+      1.8671718573802891,
+      0.6396172609333394
+    ],
+    "history_tail": [
+      {
+        "epoch": 41,
+        "train_loss": 0.13889025598519975,
+        "val_ce": 0.04743526130914688,
+        "val_auroc_ood_vs_derm": 0.9999973749054966
+      },
+      {
+        "epoch": 42,
+        "train_loss": 0.13878472252129365,
+        "val_ce": 0.04761197045445442,
+        "val_auroc_ood_vs_derm": 0.9999973749054966
+      },
+      {
+        "epoch": 43,
+        "train_loss": 0.1388702728589849,
+        "val_ce": 0.04771767929196358,
+        "val_auroc_ood_vs_derm": 0.9999973749054966
+      },
+      {
+        "epoch": 44,
+        "train_loss": 0.1387593185103485,
+        "val_ce": 0.047691475600004196,
+        "val_auroc_ood_vs_derm": 0.9999973749054966
+      },
+      {
+        "epoch": 45,
+        "train_loss": 0.1388069650995622,
+        "val_ce": 0.04768160730600357,
+        "val_auroc_ood_vs_derm": 0.9999973749054966
+      }
+    ]
+  },
+  "temperature_T_ood": 0.601630449295044,
+  "val_nll_before_T": 0.04638789966702461,
+  "val_nll_after_T": 0.024317197501659393,
+  "val_ece_before_T": 0.028451049932012445,
+  "val_ece_after_T": 0.002062451758290945,
+  "val_baselines_0_vs_2": {
+    "b5_320_dmin_auroc": 0.43130958964522725,
+    "b5_320_dmin_auprc": 0.3063016888375254,
+    "anom384_dcos_auroc": 0.9981694340996276,
+    "anom384_dcos_auprc": 0.9969238064451127,
+    "anom384_maha_auroc": 0.9921378419623106,
+    "anom384_maha_auprc": 0.9869038561780645,
+    "anom384_combined_auroc": 0.9978185464676729,
+    "anom384_combined_auprc": 0.9962777274752814,
+    "domain_head_p_non_derm_auroc": 0.9999431229524263,
+    "domain_head_p_non_derm_auprc": 0.9998981718564993
+  },
+  "thresholds": {
+    "eps_std": 0.015,
+    "max_aspect_ratio": 4.0,
+    "t_reject": 0.536551296710968,
+    "t_ood_hi": 0.55,
+    "t_accept": 0.7,
+    "tau_anom_warn": 2.7068453106961963,
+    "tau_anom_hi": 4.85897336995955,
+    "use_vignette_center": false
+  },
+  "vignette_ablation_val": {
+    "use_vignette_center_False": {
+      "ham_val_frr_reject": 0.0,
+      "ham_val_borderline": 0.007069408740359897,
+      "ext_derm_val_frr_reject": 0.015350877192982455,
+      "ext_derm_val_borderline": 0.019736842105263157,
+      "all_derm_val_frr_reject": 0.0034791252485089465,
+      "vig_derm_val_frr_reject": 0.0,
+      "ood_val_tpr_reject": 1.0,
+      "ood_val_far_accept_unwarned": 0.0,
+      "ood_val_reject_or_warn": 1.0,
+      "clin_val_reject": 0.9171974522292994,
+      "clin_val_borderline": 0.012738853503184714,
+      "clin_val_accept": 0.07006369426751592
+    },
+    "use_vignette_center_True": {
+      "ham_val_frr_reject": 0.0,
+      "ham_val_borderline": 0.006426735218508998,
+      "ext_derm_val_frr_reject": 0.015350877192982455,
+      "ext_derm_val_borderline": 0.019736842105263157,
+      "all_derm_val_frr_reject": 0.0034791252485089465,
+      "vig_derm_val_frr_reject": 0.0,
+      "ood_val_tpr_reject": 0.9911971830985915,
+      "ood_val_far_accept_unwarned": 0.007042253521126761,
+      "ood_val_reject_or_warn": 0.9929577464788732,
+      "clin_val_reject": 0.9171974522292994,
+      "clin_val_borderline": 0.012738853503184714,
+      "clin_val_accept": 0.07006369426751592
+    }
+  },
+  "frozen_checkpoint_path": "experiments\\phase_b_ood_gate\\phase2b_artifacts\\ood_domain_gate_phase2b.pt",
+  "frozen_checkpoint_sha256": "528d9be11b892e080de1c39a8d080c548599bd3a65c0ab517cd7c69ee57ce72a",
+  "elapsed_seconds": 99.37
+}

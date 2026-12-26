@@ -1,0 +1,151 @@
+{
+  "timestamp": "2026-11-09 22:43:04",
+  "model_architecture": "MobileViT-XS (cvnets_in1k pretrained) + 320-D Recalibrated Head",
+  "embedding_dimension": 320,
+  "calibrated_temperature": 0.2257142857142857,
+  "loss_strategy": "Logit_Adjusted",
+  "phase1_baseline_metrics": {
+    "overall_accuracy": 0.1754,
+    "balanced_accuracy": 0.165,
+    "macro_f1": 0.1003,
+    "macro_precision": 0.2183,
+    "macro_recall": 0.165
+  },
+  "phase2_recalibrated_test_metrics": {
+    "overall_accuracy": 0.429,
+    "balanced_accuracy": 0.2995,
+    "macro_precision": 0.2588,
+    "macro_recall": 0.2995,
+    "macro_f1": 0.2364,
+    "weighted_f1": 0.4972,
+    "unique_predicted_classes": 7
+  },
+  "improvements": {
+    "accuracy_gain": 0.2536,
+    "balanced_accuracy_gain": 0.1345,
+    "macro_f1_gain": 0.1361
+  },
+  "per_class": {
+    "MEL": {
+      "precision": 0.2184,
+      "recall": 0.5155,
+      "f1": 0.3068,
+      "support": 161,
+      "predicted": 380
+    },
+    "NV": {
+      "precision": 0.9545,
+      "recall": 0.4506,
+      "f1": 0.6122,
+      "support": 1023,
+      "predicted": 483
+    },
+    "BCC": {
+      "precision": 0.2088,
+      "recall": 0.2639,
+      "f1": 0.2331,
+      "support": 72,
+      "predicted": 91
+    },
+    "AKIEC": {
+      "precision": 0.1481,
+      "recall": 0.0816,
+      "f1": 0.1053,
+      "support": 49,
+      "predicted": 27
+    },
+    "BKL": {
+      "precision": 0.2054,
+      "recall": 0.4444,
+      "f1": 0.281,
+      "support": 153,
+      "predicted": 331
+    },
+    "DF": {
+      "precision": 0.0286,
+      "recall": 0.2353,
+      "f1": 0.051,
+      "support": 17,
+      "predicted": 140
+    },
+    "VASC": {
+      "precision": 0.0476,
+      "recall": 0.1053,
+      "f1": 0.0656,
+      "support": 19,
+      "predicted": 42
+    }
+  },
+  "confusion_matrix": [
+    [
+      83,
+      9,
+      13,
+      5,
+      46,
+      4,
+      1
+    ],
+    [
+      234,
+      461,
+      34,
+      9,
+      174,
+      76,
+      35
+    ],
+    [
+      6,
+      4,
+      19,
+      5,
+      18,
+      19,
+      1
+    ],
+    [
+      4,
+      0,
+      10,
+      4,
+      16,
+      15,
+      0
+    ],
+    [
+      46,
+      8,
+      9,
+      1,
+      68,
+      19,
+      2
+    ],
+    [
+      1,
+      0,
+      3,
+      3,
+      5,
+      4,
+      1
+    ],
+    [
+      6,
+      1,
+      3,
+      0,
+      4,
+      3,
+      2
+    ]
+  ],
+  "differential_privacy": {
+    "clipping_norm_C": 1.0,
+    "mechanism": "Client-Level L2 Gradient Clipping with Gaussian Perturbation",
+    "privacy_guarantee_type": "Empirical Client-Level Differential Privacy",
+    "formal_epsilon_claimed": false,
+    "disclosure": "Formal sample-level (epsilon, delta) bounds require central RDP moments accounting with Poisson subsampling. For 4 virtual hospital nodes with deterministic participation (q=1.0), privacy is enforced via empirical gradient norm bounding and zero transmission of raw patient images."
+  }
+}

@@ -1,0 +1,329 @@
+{
+  "evaluation_split": "HAM10000_held_out_test (N=1,494)",
+  "phase47_baseline_test": {
+    "overall_accuracy": 0.429,
+    "balanced_accuracy": 0.2995,
+    "macro_precision": 0.2588,
+    "macro_recall": 0.2995,
+    "macro_f1": 0.2364,
+    "weighted_f1": 0.4972,
+    "unique_predicted_classes": 7,
+    "per_class": {
+      "MEL": {
+        "precision": 0.2184,
+        "recall": 0.5155,
+        "f1": 0.3068,
+        "support": 161,
+        "predicted": 380
+      },
+      "NV": {
+        "precision": 0.9545,
+        "recall": 0.4506,
+        "f1": 0.6122,
+        "support": 1023,
+        "predicted": 483
+      },
+      "BCC": {
+        "precision": 0.2088,
+        "recall": 0.2639,
+        "f1": 0.2331,
+        "support": 72,
+        "predicted": 91
+      },
+      "AKIEC": {
+        "precision": 0.1481,
+        "recall": 0.0816,
+        "f1": 0.1053,
+        "support": 49,
+        "predicted": 27
+      },
+      "BKL": {
+        "precision": 0.2054,
+        "recall": 0.4444,
+        "f1": 0.281,
+        "support": 153,
+        "predicted": 331
+      },
+      "DF": {
+        "precision": 0.0286,
+        "recall": 0.2353,
+        "f1": 0.051,
+        "support": 17,
+        "predicted": 140
+      },
+      "VASC": {
+        "precision": 0.0476,
+        "recall": 0.1053,
+        "f1": 0.0656,
+        "support": 19,
+        "predicted": 42
+      }
+    },
+    "confusion_matrix": [
+      [
+        83,
+        9,
+        13,
+        5,
+        46,
+        4,
+        1
+      ],
+      [
+        234,
+        461,
+        34,
+        9,
+        174,
+        76,
+        35
+      ],
+      [
+        6,
+        4,
+        19,
+        5,
+        18,
+        19,
+        1
+      ],
+      [
+        4,
+        0,
+        10,
+        4,
+        16,
+        15,
+        0
+      ],
+      [
+        46,
+        8,
+        9,
+        1,
+        68,
+        19,
+        2
+      ],
+      [
+        1,
+        0,
+        3,
+        3,
+        5,
+        4,
+        1
+      ],
+      [
+        6,
+        1,
+        3,
+        0,
+        4,
+        3,
+        2
+      ]
+    ]
+  },
+  "exp_b5_candidate_test": {
+    "accuracy": 0.658,
+    "balanced_accuracy": 0.4518,
+    "macro_precision": 0.3688,
+    "macro_recall": 0.4518,
+    "macro_f1": 0.3794,
+    "weighted_f1": 0.6849,
+    "unique_predicted_classes": 7,
+    "prediction_distribution": {
+      "MEL": 264,
+      "NV": 868,
+      "BCC": 65,
+      "AKIEC": 28,
+      "BKL": 151,
+      "DF": 78,
+      "VASC": 40
+    },
+    "per_class": {
+      "MEL": {
+        "precision": 0.2992,
+        "recall": 0.4907,
+        "f1": 0.3718,
+        "support": 161,
+        "predicted": 264
+      },
+      "NV": {
+        "precision": 0.9147,
+        "recall": 0.7761,
+        "f1": 0.8398,
+        "support": 1023,
+        "predicted": 868
+      },
+      "BCC": {
+        "precision": 0.3231,
+        "recall": 0.2917,
+        "f1": 0.3066,
+        "support": 72,
+        "predicted": 65
+      },
+      "AKIEC": {
+        "precision": 0.25,
+        "recall": 0.1429,
+        "f1": 0.1818,
+        "support": 49,
+        "predicted": 28
+      },
+      "BKL": {
+        "precision": 0.4172,
+        "recall": 0.4118,
+        "f1": 0.4145,
+        "support": 153,
+        "predicted": 151
+      },
+      "DF": {
+        "precision": 0.1026,
+        "recall": 0.4706,
+        "f1": 0.1684,
+        "support": 17,
+        "predicted": 78
+      },
+      "VASC": {
+        "precision": 0.275,
+        "recall": 0.5789,
+        "f1": 0.3729,
+        "support": 19,
+        "predicted": 40
+      }
+    },
+    "confusion_matrix": [
+      [
+        79,
+        36,
+        8,
+        5,
+        21,
+        9,
+        3
+      ],
+      [
+        114,
+        794,
+        23,
+        2,
+        33,
+        44,
+        13
+      ],
+      [
+        11,
+        4,
+        21,
+        5,
+        17,
+        6,
+        8
+      ],
+      [
+        17,
+        4,
+        1,
+        7,
+        16,
+        4,
+        0
+      ],
+      [
+        38,
+        25,
+        10,
+        8,
+        63,
+        6,
+        3
+      ],
+      [
+        2,
+        3,
+        1,
+        1,
+        0,
+        8,
+        2
+      ],
+      [
+        3,
+        2,
+        1,
+        0,
+        1,
+        1,
+        11
+      ]
+    ]
+  },
+  "deltas_exp_b5_minus_phase47": {
+    "accuracy_delta": 0.229,
+    "balanced_accuracy_delta": 0.1523,
+    "macro_f1_delta": 0.143,
+    "weighted_f1_delta": 0.1877,
+    "per_class_f1_delta": {
+      "MEL": 0.065,
+      "NV": 0.2276,
+      "BCC": 0.0735,
+      "AKIEC": 0.0765,
+      "BKL": 0.1335,
+      "DF": 0.1174,
+      "VASC": 0.3073
+    },
+    "per_class_recall_delta": {
+      "MEL": -0.0248,
+      "NV": 0.3255,
+      "BCC": 0.0278,
+      "AKIEC": 0.0613,
+      "BKL": -0.0326,
+      "DF": 0.2353,
+      "VASC": 0.4736
+    },
+    "per_class_precision_delta": {
+      "MEL": 0.0808,
+      "NV": -0.0398,
+      "BCC": 0.1143,
+      "AKIEC": 0.1019,
+      "BKL": 0.2118,
+      "DF": 0.074,
+      "VASC": 0.2274
+    }
+  },
+  "metadata": {
+    "candidate_experiment": "exp_b5_l2_cosine_la_reg_12r",
+    "checkpoint_path": "experiments/phase_b_accuracy_recovery\\exp_b5_l2_cosine_la_reg_12r\\checkpoint.pt",
+    "inference_representation": "learned_prototype_weights (W_norm)",
+    "input_config": "256x256_bicubic_[0,1]",
+    "best_val_round": 11,
+    "eval_seconds": 143.53,
+    "max_w_norm_head_diff": 0.0,
+    "prototype_geometry": {
+      "mean_inter_l2": 1.4062,
+      "min_inter_l2": 1.2377,
+      "max_inter_l2": 1.522,
+      "mean_off_cos": 0.0091,
+      "max_off_cos": 0.2341,
+      "dist_BCC_AKIEC": 1.3532,
+      "dist_AKIEC_DF": 1.4595,
+      "dist_BCC_DF": 1.4378,
+      "cos_BCC_AKIEC": 0.0844,
+      "cos_AKIEC_DF": -0.0651,
+      "cos_BCC_DF": -0.0337
+    },
+    "test_embedding_svd_stats": {
+      "raw_var_mean": 0.2147,
+      "raw_var_min": 0.1447,
+      "top10_svd_var_ratio": 0.7531,
+      "top5_singular_values": [
+        18.949,
+        12.947,
+        11.158,
+        9.417,
+        8.357
+      ]
+    }
+  }
+}

@@ -1,0 +1,33 @@
+# Core Deep Learning & Vision
+torch>=2.0.0
+torchvision>=0.15.0
+timm>=0.9.0
+
+# Federated Learning
+flwr>=1.5.0
+
+# Backend API & PDF Export
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+fpdf2>=2.7.9
+
+# Frontend & UI
+streamlit>=1.28.0
+
+# Data Processing & Science
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.2.0
+pillow>=9.5.0
+opencv-python-headless>=4.7.0
+pyyaml>=6.0
+
+# Visualization & XAI
+matplotlib>=3.7.0
+seaborn>=0.12.0
+grad-cam>=1.4.8
+
+# Utilities
+tqdm>=4.65.0
+requests>=2.31.0

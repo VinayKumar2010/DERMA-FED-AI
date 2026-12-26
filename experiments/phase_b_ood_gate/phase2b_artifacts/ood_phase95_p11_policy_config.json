@@ -1,0 +1,36 @@
+{
+  "status": "FROZEN_PHASE95_P11_OPTION_B_POLICY",
+  "note": "Validation-selected on phase2a_val (N=3,305) under Phase 9.5 Option B safeguard. Preserves ood_domain_gate_phase2b.pt, ood_domain_gate_config.json, and ood_phase2b1_policy_config.json untouched.",
+  "source_gate_checkpoint": "experiments/phase_b_ood_gate/phase2b_artifacts/ood_domain_gate_phase2b.pt",
+  "source_gate_checkpoint_sha256": "528d9be11b892e080de1c39a8d080c548599bd3a65c0ab517cd7c69ee57ce72a",
+  "temperature_T_ood": 0.601630449295044,
+  "selected_rule": "P1.1_skin_sum",
+  "thresholds": {
+    "eps_std": 0.015,
+    "max_aspect_ratio": 4.0,
+    "t_skin_valid": 0.65,
+    "t_ood_hi": 0.35,
+    "t_ood_warn": 0.25,
+    "t_accept": 0.7,
+    "tau_anom_warn": 2.7068453106961963,
+    "tau_anom_hi": 4.85897336995955
+  },
+  "zone_predicates_human_readable": {
+    "zone1_reject": "(pixel_std < eps_std) OR (aspect_ratio > max_aspect_ratio) OR ((p_derm + p_clin) < t_skin_valid) OR (p_ood > t_ood_hi) OR (anom_comb > tau_anom_hi)",
+    "zone2_borderline": "NOT Zone 1 AND ((p_derm < t_accept) OR (argmax == CLINICAL_BORDERLINE) OR (p_ood > t_ood_warn) OR (anom_comb > tau_anom_warn))",
+    "zone3_accept": "NOT Zone 1 AND NOT Zone 2"
+  },
+  "validation_summary_phase2a_val": {
+    "val_total": 3305,
+    "derm_val_frr_reject_zone1": 0.0,
+    "ham_val_frr_reject": 0.0,
+    "ext_derm_val_frr_reject": 0.0,
+    "vig_derm_val_frr_reject": 0.0,
+    "clin_val_reject_zone1": 0.01910828025477707,
+    "clin_val_borderline_zone2": 0.910828025477707,
+    "clin_val_accept_zone3": 0.07006369426751592,
+    "ood_val_tpr_reject_zone1": 1.0,
+    "ood_val_warn_zone2": 0.0,
+    "ood_val_far_accept_unwarned_zone3": 0.0
+  }
+}
