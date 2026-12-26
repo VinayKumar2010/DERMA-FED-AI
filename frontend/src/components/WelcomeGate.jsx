@@ -15,8 +15,8 @@ import FederatedCoreModal from './FederatedCoreModal';
 /**
  * WelcomeGate Component — Reference-Matched Clinical Entry Screen
  *
- * Desktop (>= 1024px wide landscape): Renders the spatial frosted-glass CSS
- * backdrop and subtle HIBA dermoscopy texture with left-side typography,
+ * Desktop (>= 1024px wide landscape): Preserves the original edge-to-edge
+ * medical laboratory scene (`welcome_hero_bg.webp`) with left-side typography,
  * right optical scanner beam, and bottom-center CTA.
  *
  * Mobile & Portrait (< 1024px / aspect < 3:2): Recreates the deep navy & electric-blue
@@ -131,57 +131,30 @@ export default function WelcomeGate({ onDoorsClosed, onComplete }) {
         }`}
       >
         {/* =========================================================================
-            EDGE-TO-EDGE RESTORED MEDICAL LABORATORY HERO PHOTOGRAPH + HUD RETICLES
+            EDGE-TO-EDGE PRIMARY HERO BACKGROUND IMAGE
             ========================================================================= */}
         <div
           aria-hidden="true"
           className="fixed inset-0 pointer-events-none z-0 welcome-hero-bg"
         />
 
-        {/* Desktop Subtle Directional Contrast Gradient (left headline readability only, lab & right side stay vivid) */}
-        <div
-          aria-hidden="true"
-          className="welcome-desktop-only fixed inset-0 pointer-events-none z-0"
-          style={{
-            backgroundImage:
-              'linear-gradient(95deg, rgba(6, 20, 42, 0.44) 0%, rgba(7, 23, 46, 0.18) 52%, rgba(6, 20, 42, 0.04) 100%)',
-          }}
-        />
-
-        {/* Desktop Complementary Precision Scanner Aperture HUD Rings */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1440 900"
-          preserveAspectRatio="xMidYMid slice"
-          className="welcome-desktop-only fixed inset-0 w-full h-full pointer-events-none z-0"
-          fill="none"
-        >
-          <defs>
-            <linearGradient id="deskArcCyan" x1="680" y1="80" x2="1380" y2="780" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.14" />
-              <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.58" />
-              <stop offset="100%" stopColor="#C5A878" stopOpacity="0.22" />
-            </linearGradient>
-            <radialGradient id="deskScannerHalo" cx="0.5" cy="0.5" r="0.5">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.24" />
-              <stop offset="65%" stopColor="#0284C7" stopOpacity="0.08" />
-              <stop offset="100%" stopColor="#041026" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <circle cx="1128" cy="404" r="335" fill="url(#deskScannerHalo)" />
-          <circle cx="1128" cy="404" r="280" stroke="url(#deskArcCyan)" strokeWidth="1.5" />
-          <circle cx="1128" cy="404" r="246" stroke="#7DD3FC" strokeOpacity="0.34" strokeWidth="1.2" strokeDasharray="10 12" />
-          <circle cx="1128" cy="404" r="216" stroke="#C5A878" strokeOpacity="0.30" strokeWidth="1.1" strokeDasharray="4 10" />
-          <path d="M 832 404 H 856 M 1400 404 H 1424 M 1128 108 V 132 M 1128 676 V 700" stroke="#BAE6FD" strokeOpacity="0.52" strokeWidth="1.6" />
-        </svg>
-
-        {/* Mobile Contrast Overlay (keeps blurred lab visible beneath HUD) */}
+        {/* Mobile Deep Navy & Electric-Blue Cinematic Overlay */}
         <div
           aria-hidden="true"
           className="welcome-mobile-only fixed inset-0 pointer-events-none z-0"
           style={{
             backgroundImage:
-              'linear-gradient(180deg, rgba(4, 18, 46, 0.56) 0%, rgba(7, 29, 68, 0.28) 44%, rgba(5, 22, 58, 0.64) 72%, rgba(4, 16, 44, 0.86) 100%)',
+              'linear-gradient(180deg, rgba(4, 18, 46, 0.72) 0%, rgba(7, 29, 68, 0.34) 44%, rgba(5, 22, 58, 0.76) 72%, rgba(4, 16, 44, 0.94) 100%)',
+          }}
+        />
+
+        {/* Desktop Subtle Directional Contrast Gradient (Preserved) */}
+        <div
+          aria-hidden="true"
+          className="welcome-desktop-only fixed inset-0 pointer-events-none z-0"
+          style={{
+            backgroundImage:
+              'linear-gradient(95deg, rgba(6, 20, 42, 0.42) 0%, rgba(7, 23, 46, 0.20) 48%, rgba(6, 20, 42, 0.0) 76%)',
           }}
         />
 
@@ -363,8 +336,8 @@ export default function WelcomeGate({ onDoorsClosed, onComplete }) {
             <div aria-hidden="true" className="welcome-scanner-stage">
               <div className="welcome-scanner-canvas">
                 {/* Concentric glowing HUD ring halo around mobile aperture */}
-                <div className="welcome-mobile-ring absolute -inset-2.5 rounded-full border border-[#38BDF8]/65 shadow-[0_0_20px_rgba(56,189,248,0.48)] pointer-events-none" />
-                <div className="welcome-mobile-ring absolute -inset-5 rounded-full border border-dashed border-[#7DD3FC]/35 pointer-events-none animate-hud-orbit" />
+                <div className="welcome-mobile-ring absolute -inset-2.5 rounded-full border border-[#38BDF8]/55 shadow-[0_0_18px_rgba(56,189,248,0.45)] pointer-events-none" />
+                <div className="welcome-mobile-ring absolute -inset-5 rounded-full border border-[#7DD3FC]/25 pointer-events-none" />
 
                 <div
                   data-scanner-beam-boundary

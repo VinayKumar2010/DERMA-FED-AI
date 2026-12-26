@@ -631,16 +631,6 @@ footer {
   50% { filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.90)); }
 }
 
-@keyframes hudSlowSpin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.animate-hud-orbit {
-  animation: hudSlowSpin 28s linear infinite;
-  will-change: transform;
-}
-
 .animate-beam-scan {
   animation: beamScan 3.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
@@ -654,10 +644,9 @@ footer {
    WELCOME PAGE RESPONSIVE SCANNER STAGE (MOBILE REDESIGN + DESKTOP PRESERVED)
    ========================================================================= */
 .welcome-hero-bg {
-  background-color: #05142C;
-  background-image: url('/welcome_lab_bg.jpg');
+  background-image: url('/welcome_hero_bg.webp');
   background-size: cover;
-  background-position: 30% 42%;
+  background-position: 28% 35%;
   background-repeat: no-repeat;
 }
 
@@ -693,10 +682,9 @@ footer {
   height: 100%;
   overflow: hidden;
   border-radius: 9999px;
-  background-color: #071E3E;
-  background-image: url('/demo_sample_2.jpg');
-  background-size: cover;
-  background-position: center;
+  background-image: url('/welcome_hero_bg.webp');
+  background-size: 443.931% 249.711%;
+  background-position: 88.487% 41.699%;
   background-repeat: no-repeat;
   border: 1.5px solid rgba(103, 232, 249, 0.85);
   box-shadow:
@@ -797,15 +785,9 @@ footer {
     top: 22.569%;
     width: 25.13%;
     height: 44.676%;
-    background-image: url('/demo_sample_2.jpg');
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    border: 1.5px solid rgba(103, 232, 249, 0.88);
-    box-shadow:
-      0 0 36px rgba(56, 189, 248, 0.55),
-      0 0 72px rgba(14, 165, 233, 0.28),
-      inset 0 0 24px rgba(125, 211, 252, 0.35);
+    background-image: none;
+    border: none;
+    box-shadow: none;
   }
 }
 
@@ -815,8 +797,7 @@ footer {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-cinematic-scan,
-  .animate-emblem-glow,
-  .animate-hud-orbit {
+  .animate-emblem-glow {
     animation: none !important;
   }
 }
