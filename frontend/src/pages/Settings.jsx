@@ -10,9 +10,39 @@ import {
   Sliders,
   FileText,
   History as HistoryIcon,
+  KeyRound,
+  RefreshCw,
+  ShieldAlert,
 } from 'lucide-react';
 import { SpatialPanel, SpatialToolbar, SpatialButton } from '../components/spatial';
-import { checkHealth } from '../api/client';
+import {
+  checkHealth,
+  hasOperatorApiKey,
+  getOperatorApiKeyAuthState,
+  subscribeOperatorAuthState,
+  setOperatorApiKey,
+  clearOperatorApiKey,
+  isBackendConfigured,
+} from '../api/client';
+
+const AUTH_STATE_BADGE = {
+  none: {
+    label: 'No Session Key',
+    className: 'bg-white/[0.05] border-white/[0.12] text-[#9BAAB5]',
+  },
+  unverified: {
+    label: 'Saved Locally — Unverified',
+    className: 'bg-amber-500/15 border-amber-500/35 text-amber-200',
+  },
+  verified: {
+    label: 'API Key Verified (Session)',
+    className: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
+  },
+  invalid: {
+    label: 'Invalid Key (HTTP 401 Rejected)',
+    className: 'bg-rose-500/15 border-rose-500/35 text-rose-200',
+  },
+};
 
 export default function Settings({
   theme = 'light',
@@ -25,13 +55,80 @@ export default function Settings({
 }) {
   const [healthInfo, setHealthInfo] = useState(null);
   const [healthErr, setHealthErr] = useState(null);
+  const [healthLoading, setHealthLoading] = useState(false);
   const [savedBanner, setSavedBanner] = useState(null);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [hasSessionKey, setHasSessionKey] = useState(() => hasOperatorApiKey());
+  const [authVerifyState, setAuthVerifyState] = useState(() => getOperatorApiKeyAuthState());
+  const backendConfigured = isBackendConfigured();
+
+  const refreshBackendStatus = () => {
+    setHealthLoading(true);
+    setHealthErr(null);
+    return checkHealth()
+      .then((res) => {
+        setHealthInfo(res);
+        setHealthErr(null);
+      })
+      .catch((err) => {
+        setHealthInfo(null);
+        setHealthErr(err.message);
+      })
+      .finally(() => {
+        setHealthLoading(false);
+      });
+  };
 
   useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeOperatorAuthState((nextState) => {
+      if (active) {
+        setAuthVerifyState(nextState);
+        setHasSessionKey(nextState !== 'none');
+      }
+    });
     checkHealth()
-      .then((res) => setHealthInfo(res))
-      .catch((err) => setHealthErr(err.message));
+      .then((res) => {
+        if (active) {
+          setHealthInfo(res);
+          setHealthErr(null);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setHealthInfo(null);
+          setHealthErr(err.message);
+        }
+      });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
+
+  const handleConnectKey = (e) => {
+    e.preventDefault();
+    const cleaned = apiKeyInput.trim();
+    if (!cleaned) {
+      flashSaved('Enter an operator API key before connecting.');
+      return;
+    }
+    const stored = setOperatorApiKey(cleaned);
+    setApiKeyInput('');
+    setHasSessionKey(stored && hasOperatorApiKey());
+    setAuthVerifyState(getOperatorApiKeyAuthState());
+    flashSaved('API key saved locally (unverified — authentication is confirmed only after a protected API request succeeds).');
+    refreshBackendStatus();
+  };
+
+  const handleDisconnectKey = () => {
+    clearOperatorApiKey();
+    setApiKeyInput('');
+    setHasSessionKey(false);
+    setAuthVerifyState('none');
+    flashSaved('Operator session API key cleared and session verification reset.');
+    refreshBackendStatus();
+  };
 
   const flashSaved = (msg) => {
     setSavedBanner(msg);
@@ -210,17 +307,92 @@ export default function Settings({
             </div>
           </div>
 
-          {/* 3. System & ML Engine Metadata */}
-          <div className="p-5 rounded-[24px] bg-black/35 border border-white/[0.10] space-y-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-white border-b border-white/[0.06] pb-2.5">
-              <Server className="w-4 h-4 text-[#70B9C4]" />
-              <span>Application &amp; Inference Engine Info</span>
+          {/* 3. Protected Operator Bridge & ML Engine Metadata */}
+          <div className="p-5 rounded-[24px] bg-black/35 border border-white/[0.10] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <Server className="w-4 h-4 text-[#70B9C4]" />
+                <span>Backend Bridge &amp; Inference Engine Info</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono border ${
+                    (AUTH_STATE_BADGE[authVerifyState] || AUTH_STATE_BADGE.none).className
+                  }`}
+                >
+                  {(AUTH_STATE_BADGE[authVerifyState] || AUTH_STATE_BADGE.none).label}
+                </span>
+                <button
+                  type="button"
+                  onClick={refreshBackendStatus}
+                  disabled={healthLoading}
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-[10.5px] font-mono text-[#70B9C4] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${healthLoading ? 'animate-spin' : ''}`} />
+                  <span>{healthLoading ? 'Checking...' : 'Test Connection'}</span>
+                </button>
+              </div>
             </div>
 
+            {/* Operator API Key Session Management */}
+            <form
+              onSubmit={handleConnectKey}
+              className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <KeyRound className="w-3.5 h-3.5 text-[#C5A878]" />
+                  <span>Operator Protected Inference Access Key</span>
+                </div>
+                <span className="text-[10px] font-mono text-[#9BAAB5]">
+                  Bridge Target: {backendConfigured ? 'Configured' : 'Static Demo Only (VITE_API_BASE_URL Unset)'}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#9BAAB5] leading-relaxed">
+                Stored in browser <code className="text-[#E8EEF2]">sessionStorage</code> for this tab only and sent via{' '}
+                <code className="text-[#E8EEF2]">X-DERMA-API-KEY</code> exclusively on protected compute requests (
+                <code className="text-[#E8EEF2]">/analyze</code>, <code className="text-[#E8EEF2]">/explain</code>,{' '}
+                <code className="text-[#E8EEF2]">/report</code>). Authentication is confirmed only after a protected API request succeeds; public{' '}
+                <code className="text-[#E8EEF2]">/health</code> checks backend reachability only. Cleared on Disconnect or tab close.
+              </p>
+              {authVerifyState === 'invalid' && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-[11px] font-mono text-rose-200">
+                  Invalid API key rejected by backend (HTTP 401). Replace the key and click Connect, or click Disconnect to clear this session key.
+                </div>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder={hasSessionKey ? 'Key saved in sessionStorage (enter new key to replace)' : 'Enter DERMA_API_KEY for this session'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Operator API Key"
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-black/40 border border-white/[0.14] text-xs font-mono text-white placeholder-[#9BAAB5]/70 focus:outline-none focus:border-[#70B9C4]"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#70B9C4]/25 hover:bg-[#70B9C4]/35 border border-[#70B9C4]/45 text-xs font-mono font-bold text-white transition-colors cursor-pointer"
+                >
+                  Connect
+                </button>
+                {hasSessionKey && (
+                  <button
+                    type="button"
+                    onClick={handleDisconnectKey}
+                    className="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-xs font-mono font-bold text-rose-200 transition-colors cursor-pointer"
+                  >
+                    Disconnect
+                  </button>
+                )}
+              </div>
+            </form>
+
             {healthInfo ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 font-mono text-xs">
                 <div>
-                  <div className="text-[9.5px] text-[#9BAAB5] uppercase">Backend Status</div>
+                  <div className="text-[9.5px] text-[#9BAAB5] uppercase">Backend Reachable</div>
                   <div className="text-emerald-400 font-bold uppercase">{healthInfo.status}</div>
                 </div>
                 <div>
@@ -235,10 +407,47 @@ export default function Settings({
                   <div className="text-[9.5px] text-[#9BAAB5] uppercase">Trainable Params</div>
                   <div className="text-[#70B9C4] font-bold">{healthInfo.trainable_params} (Frozen)</div>
                 </div>
+                <div>
+                  <div className="text-[9.5px] text-[#9BAAB5] uppercase">Auth Policy</div>
+                  <div className="text-white font-semibold">
+                    {healthInfo.auth_required ? `${healthInfo.auth_mode || 'api_key'} (Required)` : `${healthInfo.auth_mode || 'open'} (Optional)`}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[9.5px] text-[#9BAAB5] uppercase">Protected Key Status</div>
+                  <div
+                    className={
+                      authVerifyState === 'verified'
+                        ? 'text-emerald-400 font-bold'
+                        : authVerifyState === 'invalid'
+                        ? 'text-rose-300 font-bold'
+                        : authVerifyState === 'unverified'
+                        ? 'text-amber-300 font-bold'
+                        : 'text-[#9BAAB5] font-semibold'
+                    }
+                  >
+                    {authVerifyState === 'verified'
+                      ? 'VERIFIED'
+                      : authVerifyState === 'invalid'
+                      ? 'INVALID (401)'
+                      : authVerifyState === 'unverified'
+                      ? 'UNVERIFIED'
+                      : 'NONE'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[9.5px] text-[#9BAAB5] uppercase">P1.1 OOD Gate</div>
+                  <div className={healthInfo.ood_ready ? 'text-emerald-400 font-bold' : 'text-amber-300 font-bold'}>
+                    {healthInfo.ood_ready ? 'READY' : 'UNAVAILABLE'}
+                  </div>
+                </div>
               </div>
             ) : (
-              <div className="text-xs font-mono text-[#9BAAB5]">
-                {healthErr ? `Backend Offline: ${healthErr}` : 'Checking backend ML health status...'}
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs font-mono text-amber-200 flex items-start gap-2.5">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+                <span>
+                  {healthErr ? healthErr : 'Checking backend ML health status...'}
+                </span>
               </div>
             )}
           </div>

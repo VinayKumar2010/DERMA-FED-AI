@@ -172,3 +172,60 @@ A lightweight deployment manifest ([requirements-render.txt](requirements-render
   - **Render Free Constraints:** Free web services spin down after `15` minutes of inactivity (`30–60s` cold starts), enforce a strict **`512 MB` RAM** ceiling, and provide an ephemeral filesystem.
   - **No Live Inference in Source-Only Deployment:** `.pt` checkpoints are excluded (`POST /api/analyze`, `/api/explain`, and `/api/report` fail closed with `HTTP 503`), and full PyTorch + Torchvision + Timm + Grad-CAM + `.pt` weights exceed `512 MB` RAM.
   - **No Free-Tier Guarantee:** Platform allowances (such as free bandwidth, build minutes, and instance hours) depend on Render's terms and may change or suspend at quota limits; keeping no payment method on file prevents overage billing rather than guaranteeing permanent zero-cost uptime.
+
+---
+
+## 10. Local Workstation ML Backend + Temporary HTTPS Tunnel (Render Bridge)
+
+Because full ML inference (`torch`, `timm`, `grad-cam`, B5 Round 11 weights, and P1.1 OOD gate) exceeds Render Free's `512 MB` RAM limit, the zero-cost live-inference architecture connects the deployed Render Static frontend (`https://derma-fed-ai.onrender.com`) to a local CPU ML FastAPI backend over a temporary HTTPS tunnel (`₹0`, no credit card).
+
+### 10.1 Dependency Manifest & Platform Compatibility Disclosures
+- Use [`requirements-ml-cpu.txt`](requirements-ml-cpu.txt) for CPU-only inference (`torch`, `torchvision`, `timm`, `opencv-python-headless`, `grad-cam`, `matplotlib`, `fpdf2`, plus FastAPI/Uvicorn).
+- **Inspected Environment:** Tested runtime and dependency metadata were observed strictly on **Windows `x86_64` with Python `3.14.0`**.
+- **Untested Platforms & Python Versions:**
+  - **Python `3.11–3.13`:** Not yet validated against `requirements-ml-cpu.txt`.
+  - **Linux `x86_64`:** Not yet validated (CPU wheel resolution via `--extra-index-url https://download.pytorch.org/whl/cpu` and runtime behavior require direct Linux container verification).
+  - **Linux `ARM64`:** Not yet validated (`torch`, `opencv-python-headless`, and `grad-cam` CPU wheel availability/compatibility on ARM64 Linux must be verified on target hardware).
+- **Vulnerability Scanner Status:** `pip-audit` / `safety` was **NOT RUN** on `requirements-ml-cpu.txt` in this offline/audit state (`pip-audit` not installed); dependency vulnerability status remains unverified and must not be claimed vulnerability-free until scanned in the target environment.
+- **Memory & Cold-Start Evidence Notice:** Measured Windows working-set RSS (`56.38 MB` idle control plane, `498.14 MB` active / `659.0 MB` peak post-inference) is **Windows measurement evidence only**, not Linux container evidence. Any `1.5–2 GB` cloud RAM planning target remains an engineering estimate, not a verified Linux hosting guarantee. No untested `Dockerfile` is shipped in this repository.
+
+### 10.2 Starting the Hardened Local ML Backend
+Set explicit production/auth variables, point to your locally verified B5 Round 11 and P1.1 artifacts, and restrict CORS to the exact Render Static Site origin:
+
+```powershell
+# PowerShell example (local workstation with verified artifacts)
+$env:DERMA_ENV = "production"
+$env:DERMA_AUTH_MODE = "api_key"
+$env:DERMA_API_KEY = "<generate-strong-32+-char-random-secret>"
+$env:DERMA_STRICT_ARTIFACT_HASH = "true"
+$env:CORS_EXTRA_ORIGINS = "https://derma-fed-ai.onrender.com"
+
+# Optional explicit paths when serving clean_export alongside external verified weights:
+$env:DERMA_B5_MODEL_PATH = "<path-to-verified>/model_b5_round11.pt"
+$env:DERMA_B5_PROTO_PATH = "<path-to-verified>/prototypes_b5_round11.pt"
+$env:DERMA_OOD_CHECKPOINT_PATH = "<path-to-verified>/ood_domain_gate_phase2b.pt"
+
+uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+### 10.3 Exposing via Temporary HTTPS Tunnel & Connecting Frontend
+1. Start a zero-cost temporary HTTPS tunnel targeting `http://127.0.0.1:8000` (e.g., `cloudflared tunnel --url http://127.0.0.1:8000`).
+2. Configure `VITE_API_BASE_URL=https://<your-tunnel-hostname>/api` on the Render Static Site build so browser requests route to the live tunnel.
+3. Open **Settings → Backend Bridge & Inference Engine Info** in the Render UI:
+   - Paste your `DERMA_API_KEY` into **Operator Protected Inference Access Key** and click **Connect**.
+   - The key is kept strictly in browser `sessionStorage` for the active tab only, transmitted only in the `X-DERMA-API-KEY` header on protected compute routes (`/api/analyze`, `/api/explain`, `/api/report`), and removed when clicking **Disconnect** or closing the tab.
+4. **CRITICAL Security Rule:** Never put `DERMA_API_KEY` or any private server credential into `VITE_*` build environment variables. Everything under `VITE_*` is embedded publicly in the compiled JavaScript bundle.
+
+### 10.4 Proxy Trust, Artifact Integrity & Security Hardening
+- **Reverse Proxy Trust (`DERMA_TRUSTED_PROXY_CIDRS`):**
+  - Unset or empty by default (**zero trusted proxies**): client rate-limiting and failed-auth throttling use the immediate socket peer (`request.client.host`), ignoring arbitrary client-supplied `X-Forwarded-For` headers so attackers cannot spoof throttle identities.
+  - When deployed behind a reverse proxy, set `DERMA_TRUSTED_PROXY_CIDRS` strictly to the **official proxy CIDR/IP range documented by your hosting provider** (never `0.0.0.0/0` or `*`) and align Uvicorn's `--forwarded-allow-ips` / `--proxy-headers` setting with that exact proxy topology. Invalid or wildcard CIDR values fail safely to zero trusted proxies.
+- **Mandatory Canonical Artifact Verification (`DERMA_ENV=production`):**
+  - Production mode always enforces canonical SHA-256 verification before `torch.load` / `json.load` (`DERMA_STRICT_ARTIFACT_HASH=false` cannot disable verification and `DERMA_USE_PHASE47_ROLLBACK=true` fails closed in production).
+  - B5 model/prototypes and the P1.1 OOD gate checkpoint (`528d9be1...`) and policy (`9fc2f8af...`) are verified against fixed canonical SHA-256 hashes regardless of override filename (`DERMA_OOD_CHECKPOINT_PATH`, `DERMA_OOD_POLICY_PATH`). Private `.pt` weights remain strictly outside public GitHub.
+  - Never place `DERMA_API_KEY` or any private server credential into `VITE_*` variables.
+
+### 10.5 Operational Limitations
+- **Availability:** Live inference works only while the local workstation, Python FastAPI server, and HTTPS tunnel remain online.
+- **Ephemeral Tunnel URLs:** Temporary free tunnel URLs change upon restart, requiring `VITE_API_BASE_URL` updates unless paired with a persistent domain.
+- **CPU Latency:** First cold inference loads models and runs on CPU (`~1–5s`); repeated auth failures from the same IP trigger HTTP `429` throttling (`20` failures per `60s` window by default).

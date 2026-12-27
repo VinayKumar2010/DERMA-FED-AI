@@ -45,8 +45,11 @@ EXPECTED_ARTIFACT_SHA256 = {
     "ood_phase95_p11_policy_config.json": "9fc2f8afee3a6e0de0e5ee7668781dfc2be63546b354ba2ac13697855f591e4c",
 }
 
+CANONICAL_OOD_CHECKPOINT_SHA256 = EXPECTED_ARTIFACT_SHA256["ood_domain_gate_phase2b.pt"]
+CANONICAL_OOD_P11_POLICY_SHA256 = EXPECTED_ARTIFACT_SHA256["ood_phase95_p11_policy_config.json"]
+
 SUPPORTED_MODES = ("shadow", "advisory", "strict")
-SUPPORTED_RULES = ("P1_skin_sum", "P1.1_skin_sum")
+SUPPORTED_RULES = ("P1.1_skin_sum",)
 DOMAIN_CLASSES = ("DERMOSCOPIC_VALID", "CLINICAL_BORDERLINE", "NON_DERMOSCOPIC_OOD")
 
 
@@ -142,6 +145,12 @@ def _load_gate_artifacts(ckpt_path: str, policy_path: str) -> dict:
         ckpt_sha = _sha256_file(ckpt_path)
         policy_sha = _sha256_file(policy_path)
 
+        # Filename-independent canonical SHA-256 verification BEFORE json.load or torch.load
+        if policy_sha != CANONICAL_OOD_P11_POLICY_SHA256:
+            raise ValueError("OOD policy integrity hash mismatch against canonical P1.1_skin_sum policy.")
+        if ckpt_sha != CANONICAL_OOD_CHECKPOINT_SHA256:
+            raise ValueError("OOD checkpoint integrity hash mismatch against canonical Phase 2B domain gate.")
+
         with open(policy_path, "r", encoding="utf-8") as f:
             policy_cfg = json.load(f)
 
@@ -149,14 +158,7 @@ def _load_gate_artifacts(ckpt_path: str, policy_path: str) -> dict:
         thresholds = policy_cfg.get("thresholds")
         required_keys = {"eps_std", "max_aspect_ratio", "t_skin_valid", "t_ood_hi", "t_ood_warn", "t_accept", "tau_anom_warn", "tau_anom_hi"}
         if selected_rule not in SUPPORTED_RULES or not isinstance(thresholds, dict) or not required_keys.issubset(thresholds.keys()):
-            raise ValueError("Invalid OOD P1/P1.1 policy schema or threshold keys.")
-
-        expected_policy_sha = EXPECTED_ARTIFACT_SHA256.get(os.path.basename(policy_path))
-        if expected_policy_sha and policy_sha != expected_policy_sha:
-            raise ValueError(f"OOD policy integrity hash mismatch for {os.path.basename(policy_path)}.")
-        expected_ckpt_sha = EXPECTED_ARTIFACT_SHA256.get(os.path.basename(ckpt_path))
-        if expected_ckpt_sha and ckpt_sha != expected_ckpt_sha:
-            raise ValueError(f"OOD checkpoint integrity hash mismatch for {os.path.basename(ckpt_path)}.")
+            raise ValueError("Invalid OOD P1.1 policy schema or threshold keys.")
 
         import numpy as np
         import torch

@@ -80,8 +80,18 @@ def _sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
+def _is_production_env() -> bool:
+    return os.environ.get("DERMA_ENV", "development").strip().lower() == "production"
+
+
+def _is_phase47_rollback_requested() -> bool:
+    return os.environ.get("DERMA_USE_PHASE47_ROLLBACK", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _is_phase47_rollback():
-    return os.environ.get("DERMA_USE_PHASE47_ROLLBACK", "0").strip().lower() in ("1", "true", "yes")
+    if _is_production_env():
+        return False
+    return _is_phase47_rollback_requested()
 
 
 def get_selected_engine_mode() -> str:
@@ -108,7 +118,14 @@ def clear_a1_dual_engine_cache() -> None:
         _A1_CACHE = None
 
 
+def _is_strict_artifact_hash_enabled() -> bool:
+    if _is_production_env():
+        return True
+    return os.environ.get("DERMA_STRICT_ARTIFACT_HASH", "true").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _model_candidate_paths() -> list[str]:
+    override = os.environ.get("DERMA_B5_MODEL_PATH", "").strip()
     phase47_paths = [
         os.path.join("experiments", "ham10000_phase47_recovery", "checkpoints", "best_recalibrated_model.pt"),
         os.path.join("checkpoints", "best_recalibrated_model.pt"),
@@ -116,13 +133,13 @@ def _model_candidate_paths() -> list[str]:
     ]
     if _is_phase47_rollback():
         return phase47_paths
-    return [
-        os.path.join("checkpoints", "phase_b_exp_b5", "model_b5_round11.pt"),
-        *phase47_paths,
-    ]
+    if override:
+        return [override]
+    return [os.path.join("checkpoints", "phase_b_exp_b5", "model_b5_round11.pt")]
 
 
 def _proto_candidate_paths() -> list[str]:
+    override = os.environ.get("DERMA_B5_PROTO_PATH", "").strip()
     phase47_proto_paths = [
         os.path.join("experiments", "ham10000_phase47_recovery", "checkpoints", "phase47_federated_prototypes.pt"),
         os.path.join("checkpoints", "phase47_federated_prototypes.pt"),
@@ -131,10 +148,9 @@ def _proto_candidate_paths() -> list[str]:
     ]
     if _is_phase47_rollback():
         return phase47_proto_paths
-    return [
-        os.path.join("checkpoints", "phase_b_exp_b5", "prototypes_b5_round11.pt"),
-        *phase47_proto_paths,
-    ]
+    if override:
+        return [override]
+    return [os.path.join("checkpoints", "phase_b_exp_b5", "prototypes_b5_round11.pt")]
 
 
 def has_required_model_artifacts() -> tuple[bool, bool]:
@@ -151,10 +167,24 @@ def load_final_model():
     1. Checks checkpoint path existence BEFORE importing torch or MobileViT.
     2. Returns `(None, warning)` fail-closed when artifacts are absent (never initializes blank weights).
     """
+    if _is_production_env() and _is_phase47_rollback_requested():
+        err_msg = "Error: DERMA_USE_PHASE47_ROLLBACK is forbidden in production mode (fail-closed)."
+        logger.error(err_msg)
+        return None, err_msg
+
     candidate_paths = _model_candidate_paths()
     existing_paths = [p for p in candidate_paths if os.path.exists(p)]
     if not existing_paths:
         return None, "Warning: No valid model checkpoint found. Fail-closed: skipping blank MobileViT allocation."
+
+    if _is_strict_artifact_hash_enabled() and not _is_phase47_rollback():
+        expected_model_sha = EXPECTED_PRODUCTION_ARTIFACT_SHA256["model_b5_round11.pt"]
+        primary_path = existing_paths[0]
+        actual_sha = _sha256_file(primary_path)
+        if actual_sha != expected_model_sha:
+            err_msg = f"Error: SHA-256 integrity mismatch for B5 model checkpoint '{os.path.basename(primary_path)}'."
+            logger.error("%s (expected=%s..., got=%s...)", err_msg, expected_model_sha[:12], actual_sha[:12])
+            return None, err_msg
 
     import torch
     from models.lightweight_vit import get_lightweight_vit
@@ -220,10 +250,24 @@ def load_federated_prototypes():
     Checks checkpoint existence BEFORE importing torch or numpy.
     Returns `(None, warning)` fail-closed when artifacts are absent.
     """
+    if _is_production_env() and _is_phase47_rollback_requested():
+        err_msg = "Error: DERMA_USE_PHASE47_ROLLBACK is forbidden in production mode (fail-closed)."
+        logger.error(err_msg)
+        return None, err_msg
+
     candidate_paths = _proto_candidate_paths()
     existing_paths = [p for p in candidate_paths if os.path.exists(p)]
     if not existing_paths:
         return None, "Warning: Global prototype checkpoint not found. Fail-closed: skipping tensor allocation."
+
+    if _is_strict_artifact_hash_enabled() and not _is_phase47_rollback():
+        expected_proto_sha = EXPECTED_PRODUCTION_ARTIFACT_SHA256["prototypes_b5_round11.pt"]
+        primary_path = existing_paths[0]
+        actual_sha = _sha256_file(primary_path)
+        if actual_sha != expected_proto_sha:
+            err_msg = f"Error: SHA-256 integrity mismatch for B5 prototype checkpoint '{os.path.basename(primary_path)}'."
+            logger.error("%s (expected=%s..., got=%s...)", err_msg, expected_proto_sha[:12], actual_sha[:12])
+            return None, err_msg
 
     import numpy as np
     import torch

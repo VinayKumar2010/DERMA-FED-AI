@@ -17,7 +17,7 @@
 | **`frontend/public/favicon.svg`**, inline SVGs (`SkinAnatomyCutawaySvg.jsx`, etc.) | Project Authors (Original Phase 15.1 vector artwork) | `MIT` (Original authored project vector artwork; zero trademarked or third-party logos) | **Yes** | Original authored geometric medical dermoscopy mark; unused framework template SVGs (`react.svg`, `vite.svg`) removed cleanly | **No** |
 | **Frontend Runtime Fonts** (`frontend/index.html`) | Google Fonts CDN (`fonts.googleapis.com` / `fonts.gstatic.com`) | Loaded dynamically via external CSS stylesheet link (upstream fonts under SIL Open Font License; `0` bundled font binaries) | **Runtime CDN link** | Typography: `Inter`, `Manrope`, `Plus Jakarta Sans`, `Cormorant Garamond`, `Cinzel`, `IBM Plex Mono`, `JetBrains Mono`, `Source Serif 4` | **No (runtime CDN)** |
 | **Frontend Runtime Packages** (`frontend/package.json` & `package-lock.json`) | npm OSS ecosystem (`react@19.2.8` / `19.3.0`, `react-dom`, `framer-motion`, `three`, `tailwind-merge`, `tailwindcss`, `vite@8.2.6`, `@tailwindcss/postcss`, `oxlint` = **`MIT`**; `lucide-react` = **`ISC`**) | Permissive OSS (`MIT` / `ISC` — unused proprietary-licensed `gsap` removed cleanly in Phase 15.1) | **Yes (manifest/lockfile)** | Installed via `npm ci`; Phase 15.3 `npm audit` verified `0` vulnerabilities (`129` packages); Phase 16.6 `oxlint` & `vite build` passed | **No (re-scan on dependency upgrades)** |
-| **Python Runtime Packages** (`requirements.txt`, `requirements-render.txt`) | PyPI OSS ecosystem (`torch`, `torchvision`, `timm`, `fastapi`, `uvicorn`, `grad-cam` = BSD/Apache/MIT; `flwr` = Apache 2.0; `fpdf2` = **LGPL-3.0-or-later**; `pillow` = MIT-CMU) | Mixed OSS (`MIT` / `BSD` / `Apache 2.0` / `LGPL-3.0-or-later`) | **Manifests only (`requirements*.txt`)** | Dynamic import only (`0` wheels bundled). Phase 15.3 `pip check` passed (`pip 26.3.1`); `pip-audit` flagged **unresolved upstream `pillow==13.0.0` `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9`** (`fix=[]`, `PIL.ImageMath` unused). Linux `requirements-render.txt` install remains unverified | **Yes (track upstream Pillow release & verify Linux)** |
+| **Python Runtime Packages** (`requirements.txt`, `requirements-render.txt`, `requirements-ml-cpu.txt`) | PyPI OSS ecosystem (see verified Section 1A package metadata breakdown below) | Mixed OSS (`MIT` / `BSD` / `Apache-2.0` / `PSF-style` / `BSL-1.0` component / `LGPL-3.0-only`) | **Manifests only (`requirements*.txt`)** | Dynamic import only (`0` wheels bundled in repo). Phase 15.3 `pip check` & `pip-audit` previously flagged `pillow==13.0.0` (`CVE-2026-137940`, `fix=[]`); Phase 19.2 live `pip-audit` on `requirements-ml-cpu.txt` is **NOT RUN** (scanner unavailable offline without installing packages). Linux installation remains unverified | **Yes (review `LGPL-3.0`, `BSL-1.0`, & run `pip-audit` on Linux)** |
 | **`checkpoints/phase_b_exp_b5/{model_b5_round11,prototypes_b5_round11}.pt`** | ImageNet `MobileViT-XS` + fine-tuned `HAM10000` | Inherits **`CC BY-NC 4.0`** non-commercial research constraint from HAM10000 | **Excluded (Binary)** | Supply locally for live inference; missing artifacts fail closed cleanly (`HTTP 503`) | **Yes (if distributing weights)** |
 | **`experiments/phase_b_ood_gate/phase2b_artifacts/ood_domain_gate_phase2b.pt`** (+ policy/config JSONs) | Trained on `phase2a_train` (includes HAM10000 `-NC`, BCN20000 `-NC`, COCO Flickr-ToU) | **`Non-Commercial Research Only`** (plus COCO Flickr-ToU training input caveat) | **Excluded** | Supply locally for strict `P1.1_skin_sum` OOD gating; missing OOD artifacts fail closed (`HTTP 503`) | **Yes (if distributing weights)** |
 | **`data/raw/HAM10000`, `data/federated/`, `dataset/`** (`HAM10000`) | Harvard Dataverse `doi:10.7910/DVN/DBW86T` (Tschandl et al.) | **`CC BY-NC 4.0`** (Attribution-NonCommercial) | **Excluded** | Never commit or rehost raw dataset | **N/A** |
@@ -27,6 +27,32 @@
 | **`frontend/public/welcome_hero_bg.webp`** | User-attached Welcome Gate laboratory hero composite | **`UNVERIFIED`** (external clinical/lesion composite provenance unverified) | **Yes (Phase 18.3 user-approved)** | Exact original Welcome Gate backdrop & scanner visual restored per explicit user approval (`welcome_lab_bg.jpg` removed) | **Yes (verify redistribution rights)** |
 | **Excluded Legacy Raster UI Artwork & Unverified Lesion Composites** (`lesion_macro_scan.jpg`, `skin_anatomy_cutout.png`, `assets/bg_*.jpg`, `10` ambient `living/` sprites, `5` dead JSX components) | User-attached / Legacy UI prototypes | **`UNVERIFIED`** / Superseded / External lesion origin | **Excluded (`0` remain in clean export)** | Excluded for public release safety; replaced cleanly by `CC-BY` `demo_sample_2.jpg`, `SkinAnatomyCutawaySvg.jsx`, and the `4` clean generated lab assets above | **Yes (if restoring external lesion assets)** |
 | **`backups/`, local `.zip` archives (`488.6 MB` / `102.9 MB`)** | Local project snapshots | Internal development backups | **Excluded** | Excluded via `.gitignore` | **N/A** |
+
+---
+
+## 1A. Python Dependency License Inventory (`requirements-ml-cpu.txt`)
+
+Observed PyPI metadata from local Windows Python `3.14.0` (`importlib.metadata`, Phase 19.2 Step 7/8). Package metadata strings below reflect declared upstream packaging metadata rather than a formal legal review:
+
+| Package (`requirements-ml-cpu.txt`) | Specifier | Inspected Local Version | Declared License Metadata / Classifier | Manual Review Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `fastapi` | `>=0.115.0,<1.0.0` | `0.138.2` | `MIT` | Permissive |
+| `uvicorn[standard]` | `>=0.30.0,<1.0.0` | `0.49.0` | `BSD-3-Clause` | Standard extras include upstream ASGI/HTTP libs; verify transitive environment via `pip-audit` |
+| `python-multipart` | `>=0.0.9,<1.0.0` | `0.0.20` | `Apache-2.0` | Notice/attribution on redistribution |
+| `pyyaml` | `>=6.0,<7.0` | `6.0.3` | `MIT` | Permissive |
+| `pillow` | `>=10.3.0,<14.0.0` | `12.3.0` | `MIT-CMU` | Permissive; run `pip-audit` on target host (`requirements-ml-cpu.txt` scan currently **NOT RUN**) |
+| `numpy` | `>=1.26.0,<3.0.0` | `2.3.4` | NumPy BSD-style (`BSD License` classifier) | Notice/attribution on redistribution |
+| `torch` | `>=2.2.0,<3.0.0` | `2.13.0` | `Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT` | Composite license includes **BSL-1.0** component; review notice & terms for bundled container redistribution |
+| `torchvision` | `>=0.17.0,<1.0.0` | `0.28.0` | `BSD` | Notice/attribution on redistribution |
+| `timm` | `>=0.9.16,<2.0.0` | `1.0.29` | `Apache-2.0` | Notice/attribution on redistribution |
+| `opencv-python-headless` | `>=4.9.0,<6.0.0` | `5.0.0.93` | `Apache 2.0` | Upstream wheels may include bundled media codecs; review third-party notices on binary/container redistribution |
+| `grad-cam` | `>=1.4.8,<2.0.0` | `1.5.7` | `(Classifier only: MIT License)` | `License` field omitted in metadata; confirm upstream `LICENSE` file manually |
+| `matplotlib` | `>=3.8.0,<4.0.0` | `3.11.1` | Matplotlib `1.3.0+` (`Python Software Foundation License` classifier) | Non-SPDX upstream license string; manual license review recommended for bundled binaries |
+| `fpdf2` | `>=2.7.9,<3.0.0` | `2.8.8` | **`LGPL-3.0-only`** *(metadata of `2.8.8`)* | Copyleft (**LGPL-3.0**): see redistribution obligations below |
+
+### `fpdf2` (`LGPL-3.0-only` / `LGPL-3.0-or-later`) Redistribution Obligations
+- **Source-Only Git Release / Ordinary `pip` Installation:** This repository publishes only project Python source importing `fpdf2` dynamically (`0` `fpdf2` wheels bundled). End users obtain and install `fpdf2` directly via `pip`.
+- **Bundled Containers / Frozen Executables:** If a downstream party builds and distributes a Docker container image, PyInstaller bundle, or archive containing `fpdf2` together with application code, `LGPL-3.0` obligations apply: preserve the `LGPL-3.0` license and copyright notices, retain user ability to replace/relink `fpdf2` independently, and provide corresponding `fpdf2` source/offer where required. This summary is an engineering notice, **not formal legal advice**.
 
 ---
 

@@ -1,0 +1,30 @@
+# ==============================================================================
+# DERMA-FED AI — Local CPU ML Inference Backend Requirements (Phase 19.2)
+# ==============================================================================
+# Designed for running the FastAPI ML inference backend locally on Python 3.11-3.14
+# with CPU-only PyTorch wheels (paired with verified local B5 Round 11 + P1.1
+# checkpoints and optional temporary HTTPS tunnel to the Render Static frontend).
+#
+# Excludes Streamlit, Flower simulation dependencies, pandas, seaborn,
+# scikit-learn, and multi-GB CUDA wheels. Note: Linux container / Docker builds
+# against this file have NOT been tested; Docker validation must be performed
+# before claiming Linux container compatibility.
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# --- FastAPI Control-Plane Dependencies ---
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+python-multipart>=0.0.9,<1.0.0
+pyyaml>=6.0,<7.0
+pillow>=10.3.0,<14.0.0
+numpy>=1.26.0,<3.0.0
+
+# --- CPU Inference, Explainability & PDF Report Dependencies ---
+torch>=2.2.0,<3.0.0
+torchvision>=0.17.0,<1.0.0
+timm>=0.9.16,<2.0.0
+opencv-python-headless>=4.9.0,<6.0.0
+grad-cam>=1.4.8,<2.0.0
+matplotlib>=3.8.0,<4.0.0
+fpdf2>=2.7.9,<3.0.0

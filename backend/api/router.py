@@ -9,6 +9,7 @@ import base64
 from collections import deque
 import datetime
 import io
+import ipaddress
 import logging
 import os
 import re
@@ -54,13 +55,156 @@ ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp", "
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
+_AUTH_FAIL_LOCK = threading.Lock()
+_AUTH_FAIL_WINDOWS: dict[str, deque[float]] = {}
+_RATE_LIMIT_LOCK = threading.Lock()
+_PUBLIC_RATE_WINDOWS: dict[str, deque[float]] = {}
+
+
+def _parse_ip_literal(raw: str):
+    """Parses a single IPv4/IPv6 address literal (no CIDRs, wildcards, or zone IDs) and canonicalizes IPv4-mapped IPv6."""
+    val = (raw or "").strip()
+    if not val or "/" in val or "%" in val or "*" in val:
+        return None
+    if val.startswith("["):
+        end_bracket = val.find("]")
+        if end_bracket == -1:
+            return None
+        rest = val[end_bracket + 1 :]
+        if rest and not (rest.startswith(":") and rest[1:].isdigit()):
+            return None
+        val = val[1:end_bracket]
+    elif val.count(":") == 1 and "." in val:
+        host, port = val.rsplit(":", 1)
+        if not port.isdigit():
+            return None
+        val = host
+    try:
+        ip = ipaddress.ip_address(val)
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    return ip
+
+
+def _parse_trusted_proxy_networks() -> tuple:
+    """
+    Parses DERMA_TRUSTED_PROXY_CIDRS safely.
+    - Empty/unset => zero trusted proxies (returns ()).
+    - Rejects malformed entries, wildcards, and universal networks (0.0.0.0/0, ::/0, ::ffff:0:0/96),
+      failing safely to zero trusted proxies on any invalid configuration.
+    """
+    raw = os.environ.get("DERMA_TRUSTED_PROXY_CIDRS", "").strip()
+    if not raw:
+        return ()
+
+    v4_mapped_all = ipaddress.IPv6Network("::ffff:0:0/96")
+    networks = []
+    for token in raw.split(","):
+        entry = token.strip()
+        if not entry or "*" in entry or "%" in entry:
+            logger.error("Invalid DERMA_TRUSTED_PROXY_CIDRS entry; failing safe to zero trusted proxies.")
+            return ()
+        try:
+            net = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            logger.error("Malformed DERMA_TRUSTED_PROXY_CIDRS entry; failing safe to zero trusted proxies.")
+            return ()
+        if isinstance(net, ipaddress.IPv6Network) and net.prefixlen == 128 and net.network_address.ipv4_mapped is not None:
+            net = ipaddress.ip_network(net.network_address.ipv4_mapped, strict=False)
+        if net.prefixlen == 0 or (isinstance(net, ipaddress.IPv6Network) and (net.subnet_of(v4_mapped_all) and net.prefixlen <= 96)):
+            logger.error("Wildcard/universal network disallowed in DERMA_TRUSTED_PROXY_CIDRS; failing safe to zero trusted proxies.")
+            return ()
+        networks.append(net)
+    return tuple(networks)
+
+
+def _is_trusted_proxy_ip(ip, trusted_nets: tuple) -> bool:
+    return any(ip.version == net.version and ip in net for net in trusted_nets)
+
+
+def _extract_client_ip(request: Request) -> str:
+    """
+    Resolves client IP safely:
+    - Uses immediate peer (request.client.host) by default; ignores X-Forwarded-For unless immediate peer is trusted.
+    - When immediate peer is in DERMA_TRUSTED_PROXY_CIDRS, walks X-Forwarded-For right-to-left skipping trusted hops.
+    - Ignores spoofed leftmost entries and stops safely before malformed tokens.
+    """
+    raw_peer = (request.client.host if request.client and request.client.host else "").strip()
+    if not raw_peer:
+        return "unknown"
+
+    peer_ip = _parse_ip_literal(raw_peer)
+    if peer_ip is None:
+        return "testclient" if raw_peer == "testclient" else "unknown"
+
+    trusted_nets = _parse_trusted_proxy_networks()
+    if not trusted_nets or not _is_trusted_proxy_ip(peer_ip, trusted_nets):
+        return peer_ip.compressed
+
+    xff = request.headers.get("x-forwarded-for", "").strip()
+    if not xff:
+        return peer_ip.compressed
+
+    last_valid = peer_ip
+    for hop in reversed(xff.split(",")):
+        hop_ip = _parse_ip_literal(hop)
+        if hop_ip is None:
+            return last_valid.compressed
+        if _is_trusted_proxy_ip(hop_ip, trusted_nets):
+            last_valid = hop_ip
+            continue
+        return hop_ip.compressed
+
+    return last_valid.compressed
+
+
+def _check_auth_throttle(client_ip: str) -> None:
+    try:
+        max_fails = int(os.environ.get("DERMA_AUTH_MAX_FAILS_PER_MIN", "20"))
+    except ValueError:
+        max_fails = 20
+    if max_fails <= 0:
+        return
+    now = time.monotonic()
+    cutoff = now - 60.0
+    with _AUTH_FAIL_LOCK:
+        window = _AUTH_FAIL_WINDOWS.setdefault(client_ip, deque())
+        while window and window[0] < cutoff:
+            window.popleft()
+        if len(window) >= max_fails:
+            raise HTTPException(
+                status_code=429,
+                detail="Too Many Requests: Repeated unauthorized authentication attempts blocked. Retry in 60 seconds.",
+            )
+
+
+def _record_auth_failure(client_ip: str) -> None:
+    now = time.monotonic()
+    cutoff = now - 60.0
+    with _AUTH_FAIL_LOCK:
+        window = _AUTH_FAIL_WINDOWS.setdefault(client_ip, deque())
+        while window and window[0] < cutoff:
+            window.popleft()
+        window.append(now)
+
+
 async def verify_api_key(request: Request):
     """
     Protected compute-route authentication dependency (POST /analyze, /explain, /report).
-    - When DERMA_API_KEY env var is configured, validates X-DERMA-API-KEY header via constant-time compare.
-    - When DERMA_ENV=production without DERMA_API_KEY configured, fails closed (HTTP 503).
-    - When DERMA_API_KEY is unset in development mode, permits local workstation traffic cleanly.
+    - Supports explicit DERMA_AUTH_MODE=api_key (default); fails closed (503) on unsupported modes.
+    - Validates X-DERMA-API-KEY via constant-time compare with per-IP failure throttling (429).
+    - Never logs or reflects expected or provided key values.
     """
+    auth_mode = os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key"
+    if auth_mode != "api_key":
+        logger.error("Security misconfiguration: unsupported DERMA_AUTH_MODE configured.")
+        raise HTTPException(
+            status_code=503,
+            detail="Service Unavailable: Unsupported authentication mode configured.",
+        )
+
     env_mode = os.environ.get("DERMA_ENV", "development").strip().lower()
     expected_key = os.environ.get("DERMA_API_KEY", "").strip()
     if not expected_key:
@@ -68,25 +212,29 @@ async def verify_api_key(request: Request):
             logger.error("Security misconfiguration: DERMA_ENV=production requires DERMA_API_KEY.")
             raise HTTPException(
                 status_code=503,
-                detail="Service Unavailable: API authentication is required in production mode."
+                detail="Service Unavailable: API authentication is required in production mode.",
             )
         return
 
+    client_ip = _extract_client_ip(request)
+    _check_auth_throttle(client_ip)
+
     provided_key = request.headers.get("X-DERMA-API-KEY", "").strip()
     if not provided_key or not secrets.compare_digest(provided_key, expected_key):
-        logger.warning("Rejected unauthorized API request to %s", request.url.path)
+        _record_auth_failure(client_ip)
+        logger.warning("Rejected unauthorized API request to %s from client_ip=%s", request.url.path, client_ip)
         raise HTTPException(
             status_code=401,
-            detail="Unauthorized: Valid X-DERMA-API-KEY header required."
+            detail="Unauthorized: Valid X-DERMA-API-KEY header required.",
         )
-
-
-_RATE_LIMIT_LOCK = threading.Lock()
-_PUBLIC_RATE_WINDOWS: dict[str, deque[float]] = {}
 
 
 def _is_production_mode() -> bool:
     return os.environ.get("DERMA_ENV", "development").strip().lower() == "production"
+
+
+def _is_api_key_required() -> bool:
+    return bool(os.environ.get("DERMA_API_KEY", "").strip()) or _is_production_mode()
 
 
 def _sanitize_public_ood_status(ood_status: dict) -> dict:
@@ -108,8 +256,7 @@ async def rate_limit_public_routes(request: Request):
     if limit <= 0:
         return
 
-    forwarded_for = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    client_ip = forwarded_for or (request.client.host if request.client else "unknown")
+    client_ip = _extract_client_ip(request)
     now = time.monotonic()
     cutoff = now - 60.0
 
@@ -485,13 +632,15 @@ def _get_checkpoint_client_metadata():
         os.path.join(WORKSPACE_ROOT, "experiments", "ham10000_phase47_recovery", "checkpoints", "phase47_federated_prototypes.pt"),
         os.path.join(WORKSPACE_ROOT, "checkpoints", "phase47_federated_prototypes.pt"),
     ]
+    proto_override = os.environ.get("DERMA_B5_PROTO_PATH", "").strip()
     proto_candidates = (
         p47_candidates
         if use_rollback
-        else [
-            os.path.join(WORKSPACE_ROOT, "checkpoints", "phase_b_exp_b5", "prototypes_b5_round11.pt"),
-            *p47_candidates,
-        ]
+        else (
+            [proto_override]
+            if proto_override
+            else [os.path.join(WORKSPACE_ROOT, "checkpoints", "phase_b_exp_b5", "prototypes_b5_round11.pt")]
+        )
     )
     counts_by_client = {}
     last_sync_ts = None
@@ -527,6 +676,8 @@ def health_check():
                 "model_ready": False,
                 "ood_ready": bool(ood_status.get("gate_active")),
                 "engine_mode": engine_mode,
+                "auth_mode": os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key",
+                "auth_required": _is_api_key_required(),
                 "model_loaded": False,
                 "prototypes_loaded": False,
                 "model": "Unavailable (invalid DERMA_CLASSIFIER_BACKEND configuration)",
@@ -540,6 +691,8 @@ def health_check():
                 "model_ready": False,
                 "ood_ready": bool(ood_status.get("gate_active")),
                 "engine_mode": engine_mode,
+                "auth_mode": os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key",
+                "auth_required": _is_api_key_required(),
                 "is_dual_model": (engine_mode == "a1_dual_research"),
                 "model_loaded": st["model_loaded"],
                 "prototypes_loaded": st["prototypes_loaded"],
@@ -570,6 +723,8 @@ def health_check():
                 "model_ready": True,
                 "ood_ready": False,
                 "engine_mode": engine_mode,
+                "auth_mode": os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key",
+                "auth_required": _is_api_key_required(),
                 "is_dual_model": bool(meta.get("is_dual_model")),
                 "ood_backbone_id": meta.get("ood_backbone_id"),
                 "active_classifier_id": meta.get("active_classifier_id"),
@@ -591,6 +746,8 @@ def health_check():
             "model_ready": True,
             "ood_ready": bool(ood_status.get("gate_active")) if ood_status.get("gate_enabled") else False,
             "engine_mode": engine_mode,
+            "auth_mode": os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key",
+            "auth_required": _is_api_key_required(),
             "is_dual_model": bool(meta.get("is_dual_model")),
             "ood_backbone_id": meta.get("ood_backbone_id"),
             "active_classifier_id": meta.get("active_classifier_id"),
