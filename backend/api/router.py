@@ -8,7 +8,9 @@ from __future__ import annotations
 import base64
 from collections import deque
 import datetime
+import hashlib
 import io
+from pathlib import Path
 import ipaddress
 import logging
 import os
@@ -18,6 +20,8 @@ import threading
 import time
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from PIL import Image, ImageOps
+from backend.api.auth import router as auth_router
+from backend.api.auth import verify_user_token
 
 from utils.constants import CLASS_NAMES, FULL_CLASS_NAMES
 from utils.patient_explanations import PATIENT_EXPLANATIONS, NEXT_STEPS_GUIDANCE
@@ -59,6 +63,8 @@ _AUTH_FAIL_LOCK = threading.Lock()
 _AUTH_FAIL_WINDOWS: dict[str, deque[float]] = {}
 _RATE_LIMIT_LOCK = threading.Lock()
 _PUBLIC_RATE_WINDOWS: dict[str, deque[float]] = {}
+_USER_RATE_LOCK = threading.Lock()
+_USER_RATE_WINDOWS: dict[str, deque[float]] = {}
 
 
 def _parse_ip_literal(raw: str):
@@ -190,15 +196,24 @@ def _record_auth_failure(client_ip: str) -> None:
         window.append(now)
 
 
+def _load_expected_api_key_hash() -> str:
+    configured_path = os.environ.get("DERMA_API_KEY_SHA256_FILE", "").strip()
+    hash_path = Path(configured_path) if configured_path else (
+        Path.home() / ".config" / "derma_api_key.sha256"
+    )
+    try:
+        value = hash_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    if len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+        return ""
+    return value
+
+
 async def verify_api_key(request: Request):
-    """
-    Protected compute-route authentication dependency (POST /analyze, /explain, /report).
-    - Supports explicit DERMA_AUTH_MODE=api_key (default); fails closed (503) on unsupported modes.
-    - Validates X-DERMA-API-KEY via constant-time compare with per-IP failure throttling (429).
-    - Never logs or reflects expected or provided key values.
-    """
+    """Validate operator API key in api_key or hybrid mode."""
     auth_mode = os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key"
-    if auth_mode != "api_key":
+    if auth_mode not in {"api_key", "hybrid"}:
         logger.error("Security misconfiguration: unsupported DERMA_AUTH_MODE configured.")
         raise HTTPException(
             status_code=503,
@@ -206,13 +221,15 @@ async def verify_api_key(request: Request):
         )
 
     env_mode = os.environ.get("DERMA_ENV", "development").strip().lower()
+    expected_hash = _load_expected_api_key_hash()
     expected_key = os.environ.get("DERMA_API_KEY", "").strip()
-    if not expected_key:
-        if env_mode == "production":
-            logger.error("Security misconfiguration: DERMA_ENV=production requires DERMA_API_KEY.")
+
+    if not expected_hash and not expected_key:
+        if env_mode == "production" or auth_mode == "hybrid":
+            logger.error("API-key verifier is not configured for this authentication mode.")
             raise HTTPException(
                 status_code=503,
-                detail="Service Unavailable: API authentication is required in production mode.",
+                detail="Service Unavailable: Operator API-key authentication is not configured.",
             )
         return
 
@@ -220,13 +237,59 @@ async def verify_api_key(request: Request):
     _check_auth_throttle(client_ip)
 
     provided_key = request.headers.get("X-DERMA-API-KEY", "").strip()
-    if not provided_key or not secrets.compare_digest(provided_key, expected_key):
+    if expected_hash:
+        provided_hash = hashlib.sha256(provided_key.encode("utf-8")).hexdigest() if provided_key else ""
+        valid = bool(provided_hash) and secrets.compare_digest(provided_hash, expected_hash)
+    else:
+        valid = bool(provided_key) and secrets.compare_digest(provided_key, expected_key)
+
+    if not valid:
         _record_auth_failure(client_ip)
-        logger.warning("Rejected unauthorized API request to %s from client_ip=%s", request.url.path, client_ip)
+        logger.warning(
+            "Rejected unauthorized API request to %s from client_ip=%s",
+            request.url.path,
+            client_ip,
+        )
         raise HTTPException(
             status_code=401,
             detail="Unauthorized: Valid X-DERMA-API-KEY header required.",
         )
+
+
+async def verify_hybrid_auth(request: Request):
+    """Preserve operator API-key access and allow authenticated JWT users."""
+    mode = os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key"
+
+    if mode == "api_key":
+        return await verify_api_key(request)
+    if mode != "hybrid":
+        raise HTTPException(503, "Unsupported authentication mode configured.")
+
+    if request.headers.get("X-DERMA-API-KEY", "").strip():
+        return await verify_api_key(request)
+
+    authorization = request.headers.get("Authorization", "")
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Valid API key or bearer token required.")
+
+    user = verify_user_token(authorization[7:].strip())
+    request.state.user = user
+
+    path = request.url.path
+    limit = 3 if path.endswith("/report") else 5
+    key = f"{user['id']}:{path}"
+    now = time.monotonic()
+    cutoff = now - 60.0
+
+    with _USER_RATE_LOCK:
+        window = _USER_RATE_WINDOWS.setdefault(key, deque())
+        while window and window[0] < cutoff:
+            window.popleft()
+        if len(window) >= limit:
+            raise HTTPException(429, "User request limit exceeded. Retry shortly.")
+        window.append(now)
+
+    return user
 
 
 def _is_production_mode() -> bool:
@@ -234,17 +297,13 @@ def _is_production_mode() -> bool:
 
 
 def _is_api_key_required() -> bool:
-    return bool(os.environ.get("DERMA_API_KEY", "").strip()) or _is_production_mode()
-
-
-def _sanitize_public_ood_status(ood_status: dict) -> dict:
-    """Removes verbose path/internal error details from public health output in production."""
-    if not _is_production_mode() or not isinstance(ood_status, dict):
-        return ood_status
-    sanitized = dict(ood_status)
-    if sanitized.get("error"):
-        sanitized["error"] = "OOD domain gate artifact unavailable."
-    return sanitized
+    auth_mode = os.environ.get("DERMA_AUTH_MODE", "api_key").strip().lower() or "api_key"
+    return (
+        auth_mode == "hybrid"
+        or bool(os.environ.get("DERMA_API_KEY", "").strip())
+        or bool(_load_expected_api_key_hash())
+        or _is_production_mode()
+    )
 
 
 async def rate_limit_public_routes(request: Request):
@@ -273,7 +332,7 @@ async def rate_limit_public_routes(request: Request):
 
 
 public_router = APIRouter(dependencies=[Depends(rate_limit_public_routes)])
-protected_router = APIRouter(dependencies=[Depends(verify_api_key)])
+protected_router = APIRouter(dependencies=[Depends(verify_hybrid_auth)])
 router = APIRouter()
 
 WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -1735,5 +1794,6 @@ async def generate_report(
         )
 
 
+router.include_router(auth_router, prefix="/auth", tags=["authentication"])
 router.include_router(public_router)
 router.include_router(protected_router)

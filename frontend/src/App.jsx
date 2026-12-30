@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import SpatialDock from './components/SpatialDock';
 import SpatialArchitecturalEnvironment from './components/SpatialArchitecturalEnvironment';
 import WelcomeGate from './components/WelcomeGate';
+import AuthGate from './components/AuthGate';
+import { getUserSession, subscribeUserAuthState, clearUserSession } from './api/client';
 import Home from './pages/Home';
 import Analyze from './pages/Analyze';
 import History from './pages/History';
@@ -22,6 +24,8 @@ import {
 } from './utils/historyStore';
 
 export default function App() {
+  const [authSession, setAuthSession] = useState(() => getUserSession());
+  useEffect(() => subscribeUserAuthState(setAuthSession), []);
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('derma_fed_theme') || 'light';
   });
@@ -206,6 +210,8 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  if (!authSession) return <AuthGate />;
+
   return (
     <div
       className={`relative min-h-screen flex flex-col justify-between selection:bg-[#0EA5E9]/25 selection:text-white overflow-x-clip font-sans ${
@@ -329,6 +335,16 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-4 text-[11.5px] font-semibold text-[#DCEEFF]">
+            <span className="hidden md:inline max-w-[190px] truncate text-cyan-200" title={authSession.user?.email}>
+              {authSession.user?.email}
+            </span>
+            <button
+              onClick={() => clearUserSession()}
+              className="hover:text-rose-200 transition-colors cursor-pointer text-rose-200"
+            >
+              Logout
+            </button>
+            <span className="text-[#38BDF8]/45">•</span>
             <button
               onClick={() => {
                 setActiveTab('home');

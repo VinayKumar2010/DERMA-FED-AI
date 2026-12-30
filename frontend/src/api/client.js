@@ -45,6 +45,93 @@ const OPERATOR_API_KEY_STORAGE_KEY = 'derma_fed_operator_api_key';
 // Strictly in-memory session verification status (never persisted across page reloads).
 let operatorApiKeyVerifiedState = 'unverified'; // 'unverified' | 'verified' | 'invalid'
 const authStateListeners = new Set();
+const userAuthStateListeners = new Set();
+let userAccessToken = '';
+let userSessionUser = null;
+let userSessionExpiresAt = 0;
+let userSessionTimer = null;
+
+function notifyUserAuthStateListeners() {
+  const session = getUserSession();
+  userAuthStateListeners.forEach((listener) => {
+    try { listener(session); } catch { /* Ignore subscriber errors. */ }
+  });
+}
+
+export function getUserSession() {
+  if (!userAccessToken || Date.now() >= userSessionExpiresAt) {
+    if (userAccessToken) clearUserSession();
+    return null;
+  }
+  return { user: userSessionUser, expiresAt: userSessionExpiresAt };
+}
+
+export function getUserAccessToken() {
+  return getUserSession() ? userAccessToken : '';
+}
+
+export function subscribeUserAuthState(listener) {
+  if (typeof listener !== 'function') return () => {};
+  userAuthStateListeners.add(listener);
+  return () => userAuthStateListeners.delete(listener);
+}
+
+function setUserSession(token, expiresIn, user) {
+  const seconds = Number(expiresIn);
+  if (!token || !Number.isFinite(seconds) || seconds <= 0 || !user) {
+    throw new Error('The authentication server returned an invalid session.');
+  }
+  if (userSessionTimer) clearTimeout(userSessionTimer);
+  userAccessToken = String(token);
+  userSessionUser = user;
+  userSessionExpiresAt = Date.now() + seconds * 1000;
+  userSessionTimer = setTimeout(clearUserSession, Math.min(seconds * 1000, 2147483000));
+  notifyUserAuthStateListeners();
+}
+
+export function clearUserSession() {
+  if (userSessionTimer) clearTimeout(userSessionTimer);
+  userSessionTimer = null;
+  userAccessToken = '';
+  userSessionUser = null;
+  userSessionExpiresAt = 0;
+  notifyUserAuthStateListeners();
+}
+
+async function submitUserAuth(endpoint, credentials) {
+  let url = '';
+  try {
+    url = `${requireApiBaseUrl('Account Authentication')}/auth/${endpoint}`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials),
+      },
+      20000,
+      { attachApiKey: false, retryOnce: false }
+    );
+    if (!res.ok) {
+      const payload = await extractErrorPayload(res, 'Account authentication failed');
+      throw buildHttpError(res, payload, 'Account authentication failed');
+    }
+    const data = await res.json();
+    setUserSession(data.access_token, data.expires_in, data.user);
+    return data.user;
+  } catch (err) {
+    throw formatApiError(err, url, 'Account Authentication');
+  }
+}
+
+export function signupUser(email, password) {
+  return submitUserAuth('signup', { email, password });
+}
+
+export function loginUser(email, password) {
+  return submitUserAuth('login', { email, password });
+}
+
 
 function notifyAuthStateListeners() {
   const nextState = getOperatorApiKeyAuthState();
@@ -226,13 +313,17 @@ async function extractErrorPayload(res, defaultMsg) {
 function buildHttpError(res, payload, prefix) {
   let message = `${prefix} (HTTP ${res.status}): ${payload.detailText}`;
   if (res.status === 401) {
-    message = `Invalid or Missing API Key (${prefix}, HTTP 401): ${payload.detailText}. Open Settings to enter a valid DERMA_API_KEY (current session key marked invalid/unverified).`;
+    message = prefix === 'Account authentication'
+      ? `Sign-in failed (HTTP 401): ${payload.detailText}`
+      : `Authentication Required (${prefix}, HTTP 401): ${payload.detailText}. Please sign in again or verify the operator API key in Settings.`;
   } else if (res.status === 403) {
     message = `Access Forbidden (${prefix}, HTTP 403): ${payload.detailText}. Origin or access policy rejected this request.`;
   } else if (res.status === 429) {
-    message = `Authentication Throttled (${prefix}, HTTP 429): ${payload.detailText}. Wait 60 seconds before retrying.`;
+    message = `Too Many Requests (${prefix}, HTTP 429): ${payload.detailText}. Please wait before trying again.`;
   } else if (res.status === 503) {
-    message = `Backend Service Unavailable (${prefix}, HTTP 503): ${payload.detailText}. Verify ML artifacts and DERMA_API_KEY configuration on the server.`;
+    message = prefix === 'Account authentication'
+      ? `Account Service Unavailable (HTTP 503): ${payload.detailText}. Please try again later.`
+      : `Backend Service Unavailable (${prefix}, HTTP 503): ${payload.detailText}. Verify ML artifacts and DERMA_API_KEY configuration on the server.`;
   }
 
   const err = new Error(message);
@@ -274,10 +365,16 @@ async function fetchWithTimeout(
 
     const headers = new Headers(options.headers || {});
     let attachedOperatorKey = '';
+    let attachedUserToken = '';
     if (attachApiKey) {
-      attachedOperatorKey = getOperatorApiKey();
-      if (attachedOperatorKey) {
-        headers.set('X-DERMA-API-KEY', attachedOperatorKey);
+      attachedUserToken = getUserAccessToken();
+      if (attachedUserToken) {
+        headers.set('Authorization', `Bearer ${attachedUserToken}`);
+      } else {
+        attachedOperatorKey = getOperatorApiKey();
+        if (attachedOperatorKey) {
+          headers.set('X-DERMA-API-KEY', attachedOperatorKey);
+        }
       }
     }
 
@@ -291,9 +388,12 @@ async function fetchWithTimeout(
         if (res.ok && attachedOperatorKey) {
           operatorApiKeyVerifiedState = 'verified';
           notifyAuthStateListeners();
-        } else if (res.status === 401) {
+        } else if (res.status === 401 && attachedOperatorKey) {
           operatorApiKeyVerifiedState = 'invalid';
           notifyAuthStateListeners();
+        }
+        if (res.status === 401 && attachedUserToken) {
+          clearUserSession();
         }
       }
       return res;
