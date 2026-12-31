@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SpatialPanel, SpatialToolbar, SpatialButton } from '../components/spatial';
 import { getFederatedStatus } from '../api/client';
+import { getUserErrorMessage } from '../utils/userMessages';
 import FederatedNetworkVisual from '../components/FederatedNetworkVisual';
 
 /**
@@ -36,7 +37,7 @@ export default function Federated({ setActiveTab }) {
       const data = await getFederatedStatus();
       setFedData(data);
     } catch (err) {
-      setError(err.message || 'Unable to query federated metadata from backend.');
+      setError(getUserErrorMessage(err, { action: 'federated' }));
     } finally {
       setLoading(false);
     }

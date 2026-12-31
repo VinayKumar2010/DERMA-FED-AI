@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { SpatialPanel, SpatialToolbar, SpatialButton } from '../components/spatial';
 import { getEvaluationSummary } from '../api/client';
+import { getUserErrorMessage } from '../utils/userMessages';
 
 /**
  * Model Evaluation Dashboard
@@ -31,7 +32,7 @@ export default function Evaluation() {
       const data = await getEvaluationSummary();
       setEvalData(data);
     } catch (err) {
-      setError(err.message || 'Unable to load evaluation metrics from backend.');
+      setError(getUserErrorMessage(err, { action: 'evaluation' }));
     } finally {
       setLoading(false);
     }

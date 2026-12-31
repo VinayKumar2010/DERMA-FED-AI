@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Shield, X, Activity, ArrowLeft, RefreshCw, AlertTriangle, Lock } from 'lucide-react';
 import { SpatialButton, SpatialIconButton } from './spatial';
 import { getFederatedStatus } from '../api/client';
+import { getUserErrorMessage } from '../utils/userMessages';
 
 class FederatedCoreErrorBoundary extends Component {
   constructor(props) {
@@ -75,7 +76,7 @@ function FederatedCoreModalContent({ isOpen, onClose }) {
       setFedData(data);
     } catch (err) {
       setFedData(null);
-      setFedError(err?.message || 'Unable to connect to FastAPI federated status endpoint.');
+      setFedError(getUserErrorMessage(err, { action: 'federated' }));
     } finally {
       setLoadingFed(false);
     }
@@ -238,7 +239,7 @@ function FederatedCoreModalContent({ isOpen, onClose }) {
                   Querying Simulated Client Nodes...
                 </h3>
                 <p className="text-[12px] text-white/60">
-                  Fetching verified simulated partition counts and privacy configuration from GET /api/federated-status.
+                  Retrieving live federated training node metrics...
                 </p>
               </div>
             ) : fedError || !fedData ? (
@@ -250,8 +251,8 @@ function FederatedCoreModalContent({ isOpen, onClose }) {
                   <h3 className="text-[16px] font-bold text-white">
                     Live Federated Telemetry Unavailable
                   </h3>
-                  <p className="text-[11.5px] text-white/65 leading-relaxed font-mono whitespace-pre-wrap">
-                    {fedError || 'Backend /api/federated-status returned no data. Fallback client figures are disabled to prevent unverified telemetry.'}
+                  <p className="text-[12.5px] text-white/75 leading-relaxed whitespace-pre-wrap">
+                    {fedError || 'Live federated network data is currently unavailable. Please try again in a moment.'}
                   </p>
                 </div>
                 <SpatialButton

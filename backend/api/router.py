@@ -21,7 +21,7 @@ import time
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from PIL import Image, ImageOps
 from backend.api.auth import router as auth_router
-from backend.api.auth import verify_user_token
+from backend.api.auth import record_user_analysis, verify_user_token
 
 from utils.constants import CLASS_NAMES, FULL_CLASS_NAMES
 from utils.patient_explanations import PATIENT_EXPLANATIONS, NEXT_STEPS_GUIDANCE
@@ -304,6 +304,16 @@ def _is_api_key_required() -> bool:
         or bool(_load_expected_api_key_hash())
         or _is_production_mode()
     )
+
+
+def _sanitize_public_ood_status(ood_status: dict) -> dict:
+    """Removes verbose path/internal error details from public health output in production."""
+    if not _is_production_mode() or not isinstance(ood_status, dict):
+        return ood_status
+    sanitized = dict(ood_status)
+    if sanitized.get("error"):
+        sanitized["error"] = "OOD domain gate artifact unavailable."
+    return sanitized
 
 
 async def rate_limit_public_routes(request: Request):
@@ -1586,7 +1596,7 @@ async def analyze_image(request: Request, file: UploadFile = File(...)):
         report_id = _build_requisition_id(timestamp, metrics["pred_class_idx"])
         active_meta = _ENGINE_METADATA or _build_model_metadata_payload(_ACTIVE_ENGINE_MODE or "b5_baseline", model)
 
-        return {
+        response_payload = {
             "status": "success",
             "filename": safe_filename,
             "pred_class_idx": metrics["pred_class_idx"],
@@ -1618,6 +1628,15 @@ async def analyze_image(request: Request, file: UploadFile = File(...)):
             "active_classifier_id": active_meta.get("active_classifier_id"),
             "model_metadata": active_meta,
         }
+
+        auth_user = getattr(request.state, "user", None)
+        if isinstance(auth_user, dict) and auth_user.get("id") is not None:
+            try:
+                record_user_analysis(int(auth_user["id"]), response_payload)
+            except Exception:
+                logger.exception("Failed persisting authenticated user analysis history metadata.")
+
+        return response_payload
     except HTTPException:
         raise
     except Exception:

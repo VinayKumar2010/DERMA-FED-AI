@@ -26,6 +26,7 @@ import {
   validateClientImageFile,
   inspectLoadedImageQuality,
 } from '../utils/imageValidation';
+import { getUserErrorMessage } from '../utils/userMessages';
 import SpatialLensModal from '../components/SpatialLensModal';
 import DomainValidationBanner from '../components/DomainValidationBanner';
 import PrototypeDistanceBarChart, {
@@ -197,7 +198,7 @@ export default function Analyze({
         setError(null);
       } else {
         if (setDomainRejection) setDomainRejection(null);
-        setError(err.message || 'Diagnostic inference failed. Please ensure backend bridge is online.');
+        setError(getUserErrorMessage(err, { action: 'analyze' }));
       }
     } finally {
       setLoading(false);
@@ -228,13 +229,13 @@ export default function Analyze({
       const res = await fetch(`/${filename}`);
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || !contentType.startsWith('image/')) {
-        throw new Error(`Authentic specimen asset "/${filename}" could not be loaded (HTTP ${res.status}).`);
+        throw new Error('The sample image could not be loaded right now. Please try uploading an image from your device.');
       }
       const blob = await res.blob();
       const sampleFile = new File([blob], filename, { type: blob.type || 'image/jpeg' });
       handleFileSelection(sampleFile);
     } catch (err) {
-      setError('Failed to load sample image: ' + err.message);
+      setError(getUserErrorMessage(err, { action: 'sample' }));
     }
   };
 
@@ -819,8 +820,8 @@ export default function Analyze({
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
                       <span>
                         {domainRejection.domainValidation?.zone === 2
-                          ? 'Suitability Unverified • Zone 2 Borderline Blocked (HTTP 422)'
-                          : 'Input Rejected • Zone 1 Non-Dermoscopic (HTTP 422)'}
+                          ? 'Domain Suitability Unverified • Borderline Upload Blocked'
+                          : 'Upload Rejected • Non-Dermoscopic Image'}
                       </span>
                     </span>
                   </div>
@@ -972,7 +973,7 @@ export default function Analyze({
                     {analysisData.domain_validation?.zone === 2 ? (
                       <span className="px-2.5 py-0.5 rounded-full bg-[#C5A878]/20 border border-[#C5A878]/45 text-[#E8D5B5] text-[10px] font-bold uppercase tracking-wider font-mono flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 text-[#C5A878]" />
-                        <span>Completed with Domain Advisory (Zone 2)</span>
+                        <span>Completed with Image Suitability Advisory</span>
                       </span>
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full bg-[#70B9C4]/15 border border-[#70B9C4]/30 text-[#70B9C4] text-[10px] font-bold uppercase tracking-wider font-mono flex items-center gap-1.5">

@@ -1,6 +1,7 @@
 /**
- * Shared Client-Side Technical Validation & Advisory Image Quality Helpers
- * Aligns Home and Analyze validation behavior with backend router.py safeguards.
+ * Shared Client-Side Image Validation & Advisory Image Quality Helpers
+ * Aligns Home and Analyze validation behavior with backend router.py safeguards
+ * using clear, plain-language guidance for end users.
  */
 
 export const SUPPORTED_IMAGE_MIME_TYPES = [
@@ -15,36 +16,43 @@ export const MIN_IMAGE_DIMENSION_PX = 128;
 
 /**
  * Synchronous container validation prior to previewing or uploading a File object.
- * @returns {{ valid: boolean, error: string|null }}
+ * @returns {{ valid: boolean, error: string|null, errorKind: string|null }}
  */
 export function validateClientImageFile(file) {
   if (!file) {
-    return { valid: false, error: 'Please select a valid image file.' };
+    return {
+      valid: false,
+      errorKind: 'corrupted_image',
+      error: "We couldn't read this image. Please choose another image and try again.",
+    };
   }
   if (typeof file.size === 'number' && file.size === 0) {
     return {
       valid: false,
-      error: 'Uploaded image file is empty (0 bytes). Please choose a valid JPEG, PNG, or WEBP dermoscopic image.',
+      errorKind: 'corrupted_image',
+      error: "We couldn't read this image. Please choose another image and try again.",
     };
   }
   if (file.type && !SUPPORTED_IMAGE_MIME_TYPES.includes(file.type.toLowerCase())) {
     return {
       valid: false,
-      error: 'Unsupported image format. Please select a valid JPEG, PNG, or WEBP dermoscopic image.',
+      errorKind: 'unsupported_format',
+      error: "This file format isn't supported. Please upload a JPEG, PNG or WEBP image.",
     };
   }
   if (typeof file.size === 'number' && file.size > MAX_IMAGE_UPLOAD_BYTES) {
     return {
       valid: false,
-      error: 'Image file size exceeds the 10MB clinical upload limit.',
+      errorKind: 'file_too_large',
+      error: 'This image is too large to upload. Please choose a smaller image and try again.',
     };
   }
-  return { valid: true, error: null };
+  return { valid: true, error: null, errorKind: null };
 }
 
 /**
  * Validates decoded natural dimensions (>= 128x128 px) and computes purely advisory
- * clarity/luminance warnings without blocking dark skin tones or dermoscopic gel highlights.
+ * clarity/luminance guidance without blocking dark skin tones or dermoscopic gel highlights.
  */
 export function inspectLoadedImageQuality(imgEl) {
   const width = imgEl?.naturalWidth || imgEl?.width || 0;
@@ -53,7 +61,8 @@ export function inspectLoadedImageQuality(imgEl) {
   if (!width || !height) {
     return {
       validResolution: false,
-      error: 'Image could not be decoded cleanly. Please upload an uncorrupted JPEG, PNG, or WEBP scan.',
+      errorKind: 'corrupted_image',
+      error: "We couldn't read this image. Please choose another image and try again.",
       width,
       height,
       advisories: [],
@@ -63,7 +72,8 @@ export function inspectLoadedImageQuality(imgEl) {
   if (Math.min(width, height) < MIN_IMAGE_DIMENSION_PX) {
     return {
       validResolution: false,
-      error: `Image dimensions (${width}×${height} px) are below the minimum ${MIN_IMAGE_DIMENSION_PX}×${MIN_IMAGE_DIMENSION_PX} px requirement. Next step: use a suitable higher-resolution dermoscopic image.`,
+      errorKind: 'low_resolution',
+      error: 'This image is too small for reliable inspection. Please upload a clearer, higher-resolution image.',
       width,
       height,
       advisories: [],
@@ -72,7 +82,7 @@ export function inspectLoadedImageQuality(imgEl) {
 
   const advisories = [];
   if (Math.min(width, height) < 256) {
-    advisories.push(`Resolution (${width}×${height} px) is below optimal 256×256 input size and will be upscaled.`);
+    advisories.push('Image resolution is modest and will be gently upscaled for inspection.');
   }
 
   try {
@@ -102,13 +112,13 @@ export function inspectLoadedImageQuality(imgEl) {
       const meanLum = lumSum / totalPx;
       const clarity = gradSum / totalPx;
       if (clarity < 3.5) {
-        advisories.push('Advisory: Image appears soft-focused or blurry; inspect specimen clarity before interpreting.');
+        advisories.push('Tip: The photo looks slightly soft-focused; a sharper image may improve clarity.');
       }
       if (meanLum < 45 || darkCount / totalPx > 0.65) {
-        advisories.push('Advisory: Low image brightness (may reflect dark skin pigmentation or heavy vignetting).');
+        advisories.push('Tip: Low image brightness detected (normal for darker skin tones or shadowed areas).');
       }
       if (meanLum > 215 || brightCount / totalPx > 0.40) {
-        advisories.push('Advisory: High brightness or surface glare (may reflect immersion gel specular highlights).');
+        advisories.push('Tip: Bright lighting or surface glare detected; check that the lesion stays clearly visible.');
       }
     }
   } catch {
@@ -118,6 +128,7 @@ export function inspectLoadedImageQuality(imgEl) {
   return {
     validResolution: true,
     error: null,
+    errorKind: null,
     width,
     height,
     advisories,

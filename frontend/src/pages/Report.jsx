@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { downloadReportPdf, explainImage, isBackendConfigured } from '../api/client';
 import DomainValidationBanner from '../components/DomainValidationBanner';
+import { getUserErrorMessage } from '../utils/userMessages';
 import {
   SpatialPanel,
   SpatialButton,
@@ -130,7 +131,7 @@ export default function Report({
           domainValidation: err.domainValidation,
         });
       }
-      setDownloadErr(err.message || 'Failed to download report PDF');
+      setDownloadErr(getUserErrorMessage(err, { action: 'report' }));
     } finally {
       setDownloading(false);
     }
@@ -225,12 +226,12 @@ export default function Report({
           <div className="p-5 rounded-2xl bg-rose-950/20 border border-rose-500/30 space-y-2.5">
             <div className="flex items-center justify-center gap-2 text-rose-300 font-semibold text-[15px]">
               <AlertTriangle className="w-5 h-5 text-rose-400" />
-              <span>Clinical Dossier & PDF Generation Disabled (HTTP 422)</span>
+              <span>Clinical Report Unavailable for This Image</span>
             </div>
             <p className="text-[13px] text-rose-100/80 leading-relaxed max-w-xl mx-auto">
               {domainRejection.domainValidation?.zone === 2
-                ? 'Diagnostic dossiers and PDF reports cannot be compiled because the image suitability for the dermoscopic model could not be established (Zone 2 fail-closed block). Next step: upload a suitable contact dermoscopic lesion scan.'
-                : 'Diagnostic dossiers and PDF reports cannot be compiled for non-dermoscopic Zone 1 uploads. Upload a suitable contact dermoscopic lesion scan on the Diagnostic Workbench.'}
+                ? 'A clinical report cannot be generated because this image could not be verified as suitable for contact dermoscopic analysis. Upload a clear contact dermoscopic skin lesion image on the Diagnostic Workbench.'
+                : 'A clinical report cannot be generated because this image does not appear to be a close-up contact dermoscopic scan. Upload a contact dermoscopic skin lesion image on the Diagnostic Workbench.'}
             </p>
           </div>
           <div className="pt-1">

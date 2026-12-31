@@ -24,6 +24,7 @@ import {
   clearOperatorApiKey,
   isBackendConfigured,
 } from '../api/client';
+import { getUserErrorMessage } from '../utils/userMessages';
 
 const AUTH_STATE_BADGE = {
   none: {
@@ -39,7 +40,7 @@ const AUTH_STATE_BADGE = {
     className: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
   },
   invalid: {
-    label: 'Invalid Key (HTTP 401 Rejected)',
+    label: 'Invalid Access Key',
     className: 'bg-rose-500/15 border-rose-500/35 text-rose-200',
   },
 };
@@ -72,7 +73,7 @@ export default function Settings({
       })
       .catch((err) => {
         setHealthInfo(null);
-        setHealthErr(err.message);
+        setHealthErr(getUserErrorMessage(err, { action: 'health' }));
       })
       .finally(() => {
         setHealthLoading(false);
@@ -97,7 +98,7 @@ export default function Settings({
       .catch((err) => {
         if (active) {
           setHealthInfo(null);
-          setHealthErr(err.message);
+          setHealthErr(getUserErrorMessage(err, { action: 'health' }));
         }
       });
     return () => {
@@ -356,8 +357,8 @@ export default function Settings({
                 <code className="text-[#E8EEF2]">/health</code> checks backend reachability only. Cleared on Disconnect or tab close.
               </p>
               {authVerifyState === 'invalid' && (
-                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-[11px] font-mono text-rose-200">
-                  Invalid API key rejected by backend (HTTP 401). Replace the key and click Connect, or click Disconnect to clear this session key.
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-[11.5px] text-rose-200">
+                  The access key was not accepted by the analysis server. Please verify your key and click Connect, or click Disconnect to clear it.
                 </div>
               )}
               <div className="flex flex-col sm:flex-row gap-2.5">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Home as HomeIcon,
   BarChart3,
@@ -13,6 +13,12 @@ import {
   Sparkles,
   Sun,
   Moon,
+  User,
+  UserCog,
+  ShieldCheck,
+  KeyRound,
+  LogOut,
+  ChevronDown,
 } from 'lucide-react';
 
 /**
@@ -75,9 +81,15 @@ export default function SpatialDock({
   theme = 'light',
   toggleTheme,
   historyCount = 0,
+  user = null,
+  onSignOut,
+  signingOut = false,
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
+  const profileMenuRef = useRef(null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -85,6 +97,27 @@ export default function SpatialDock({
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+        setMobileProfileOpen(false);
+        setMobileDrawerOpen(false);
+      }
+    };
+    const handleMouseDown = (e) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleMouseDown);
+    };
   }, []);
 
   const isResearchActive = ['research', 'federated', 'evaluation', 'help'].includes(activeTab);
@@ -128,8 +161,37 @@ export default function SpatialDock({
       setActiveTab(id);
     }
     setMobileDrawerOpen(false);
+    setProfileMenuOpen(false);
+    setMobileProfileOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleProfileAction = (action) => {
+    setProfileMenuOpen(false);
+    setMobileProfileOpen(false);
+    setMobileDrawerOpen(false);
+    if (action === 'signout') {
+      if (onSignOut) onSignOut();
+      return;
+    }
+    if (setActiveTab) {
+      setActiveTab(action);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const profileMenuItems = [
+    { id: 'profile', label: 'My Profile', icon: User },
+    { id: 'account-settings', label: 'Account Settings', icon: UserCog },
+    { id: 'history', label: 'Analysis History', icon: History },
+    { id: 'security-history', label: 'Security & Login History', icon: ShieldCheck },
+    { id: 'change-password', label: 'Change Password', icon: KeyRound },
+    { id: 'signout', label: 'Sign Out', icon: LogOut, danger: true },
+  ];
+
+  const displayAccountLabel = user?.display_name || user?.email || 'Account';
+  const accountInitial = String(displayAccountLabel || 'U').trim().slice(0, 1).toUpperCase();
+  const isAccountTab = ['profile', 'account-settings', 'security-history', 'change-password'].includes(activeTab);
 
   const currentTabLabel =
     activeTab === 'home' ? 'Home' :
@@ -138,6 +200,10 @@ export default function SpatialDock({
     activeTab === 'explainability' ? 'Studio' :
     activeTab === 'report' ? 'Dossier' :
     activeTab === 'history' ? 'History' :
+    activeTab === 'profile' ? 'Profile' :
+    activeTab === 'account-settings' ? 'Account' :
+    activeTab === 'security-history' ? 'Security' :
+    activeTab === 'change-password' ? 'Password' :
     activeTab === 'settings' ? 'Settings' : 'Workstation';
 
   return (
@@ -248,6 +314,73 @@ export default function SpatialDock({
                 )}
               </button>
             )}
+
+            {/* Desktop Top-Right Profile Dropdown */}
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={profileMenuOpen}
+                aria-label="Profile Menu"
+                title={user?.email || 'Account Profile'}
+                className={`spatial-dock-capsule flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 text-[12px] font-sans font-semibold cursor-pointer transition-all ${
+                  isAccountTab || profileMenuOpen
+                    ? 'bg-gradient-to-r from-[#237DF2] to-[#4AC3FF] text-white border-white/80 shadow-[0_4px_16px_rgba(37,137,245,0.45)]'
+                    : 'nav-link-inactive text-[#0E2B50] hover:bg-white/70 opacity-95 hover:opacity-100'
+                }`}
+              >
+                <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#237DF2] to-[#38BDF8] border border-white/80 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                  {accountInitial}
+                </span>
+                <span className="hidden xl:inline max-w-[130px] truncate">{displayAccountLabel}</span>
+                <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${profileMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Account Menu"
+                  className={`absolute right-0 mt-2.5 w-64 rounded-[22px] border p-2 shadow-[0_20px_50px_rgba(6,24,52,0.5)] backdrop-blur-2xl z-50 ${
+                    theme === 'dark'
+                      ? 'bg-[#081A34]/95 border-[#38BDF8]/30 text-white'
+                      : 'bg-[#0B2A55]/92 border-[#7DD3FC]/45 text-white'
+                  }`}
+                >
+                  <div className="px-3 py-2.5 border-b border-white/15 mb-1.5">
+                    <div className="text-xs font-bold text-white truncate">{user?.display_name || 'Researcher Account'}</div>
+                    <div className="text-[11px] font-mono text-[#BAE6FD] truncate" title={user?.email}>
+                      {user?.email || 'Authenticated session'}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    {profileMenuItems.map((item) => {
+                      const ItemIcon = item.icon;
+                      const isCurrent = item.id !== 'signout' && activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="menuitem"
+                          disabled={item.id === 'signout' && signingOut}
+                          onClick={() => handleProfileAction(item.id)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition-colors cursor-pointer ${
+                            item.danger
+                              ? 'text-rose-200 hover:bg-rose-500/20'
+                              : isCurrent
+                              ? 'bg-[#237DF2]/40 text-white border border-[#7DD3FC]/40'
+                              : 'text-[#E0F2FE] hover:bg-white/15'
+                          }`}
+                        >
+                          <ItemIcon className={`w-4 h-4 shrink-0 ${item.danger ? 'text-rose-300' : 'text-[#7DD3FC]'}`} />
+                          <span>{item.id === 'signout' && signingOut ? 'Signing Out...' : item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -292,7 +425,22 @@ export default function SpatialDock({
           )}
           <button
             type="button"
-            onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              setMobileProfileOpen((v) => !v);
+            }}
+            aria-label="Open Account Menu"
+            aria-expanded={mobileProfileOpen}
+            className="w-9 h-9 rounded-full flex items-center justify-center bg-gradient-to-br from-[#237DF2] to-[#38BDF8] text-white text-xs font-bold border border-white/80 shadow-sm active:scale-95 transition-all cursor-pointer"
+          >
+            {accountInitial}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileProfileOpen(false);
+              setMobileDrawerOpen(!mobileDrawerOpen);
+            }}
             aria-label="Open Navigation Menu"
             className="w-9 h-9 rounded-full flex items-center justify-center nav-link-inactive bg-white/25 hover:bg-white/40 border border-white/50 shadow-sm active:scale-95 transition-all cursor-pointer"
           >
@@ -300,6 +448,63 @@ export default function SpatialDock({
           </button>
         </div>
       </header>
+
+      {/* =========================================================================
+          2B. MOBILE PROFILE & ACCOUNT MENU SHEET (< md screens)
+          ========================================================================= */}
+      {mobileProfileOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-[#071832]/55 backdrop-blur-md overflow-y-auto p-3 pt-16 pb-24"
+          onClick={() => setMobileProfileOpen(false)}
+        >
+          <div
+            role="menu"
+            aria-label="Mobile Account Menu"
+            className="spatial-window max-w-sm mx-auto p-4 rounded-[26px] space-y-2 border border-[#7DD3FC]/40 bg-[#081F42]/95 text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/15">
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white truncate">{user?.display_name || 'Account Menu'}</div>
+                <div className="text-[11px] font-mono text-[#BAE6FD] truncate">{user?.email}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileProfileOpen(false)}
+                className="w-9 h-9 rounded-full bg-white/10 border border-white/25 flex items-center justify-center text-white shrink-0"
+                aria-label="Close Account Menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-1.5 pt-1">
+              {profileMenuItems.map((item) => {
+                const ItemIcon = item.icon;
+                const isCurrent = item.id !== 'signout' && activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    disabled={item.id === 'signout' && signingOut}
+                    onClick={() => handleProfileAction(item.id)}
+                    className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold text-left transition-colors cursor-pointer ${
+                      item.danger
+                        ? 'bg-rose-500/15 border border-rose-400/35 text-rose-100'
+                        : isCurrent
+                        ? 'bg-gradient-to-r from-[#237DF2] to-[#4AC3FF] text-white font-bold shadow-md'
+                        : 'text-white hover:bg-white/15'
+                    }`}
+                  >
+                    <ItemIcon className={`w-4 h-4 shrink-0 ${item.danger ? 'text-rose-200' : 'text-[#7DD3FC]'}`} />
+                    <span>{item.id === 'signout' && signingOut ? 'Signing Out...' : item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           3. MOBILE FULL NAVIGATION DRAWER (< md screens)

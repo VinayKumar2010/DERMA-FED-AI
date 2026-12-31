@@ -21,6 +21,7 @@ import {
   validateClientImageFile,
   inspectLoadedImageQuality,
 } from '../utils/imageValidation';
+import { getUserErrorMessage } from '../utils/userMessages';
 
 /**
  * Home — Spatial Laboratory Dashboard
@@ -231,9 +232,7 @@ export default function Home({
         setActiveTab('analyze');
       } else {
         if (setDomainRejection) setDomainRejection(null);
-        setAnalysisError(
-          err?.message || 'Unable to connect to the DERMA-FED AI inference backend.'
-        );
+        setAnalysisError(getUserErrorMessage(err, { action: 'analyze' }));
       }
     } finally {
       setIsAnalyzing(false);
@@ -274,7 +273,7 @@ export default function Home({
   ];
 
   return (
-    <div className="flex-1 w-full max-w-[1580px] mx-auto box-border px-4 sm:px-7 lg:px-8 pt-20 sm:pt-[86px] pb-24 md:pb-8 flex flex-col">
+    <div className="flex-1 w-full max-w-[1580px] mx-auto box-border px-4 sm:px-7 lg:px-8 pt-20 sm:pt-[86px] pb-8 flex flex-col">
       <div className="w-full my-auto flex flex-col gap-6 lg:gap-7">
 
       {/* =========================================================================

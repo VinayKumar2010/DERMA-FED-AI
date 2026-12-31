@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { explainImage } from '../api/client';
 import DomainValidationBanner from '../components/DomainValidationBanner';
+import { getUserErrorMessage } from '../utils/userMessages';
 import {
   SpatialPanel,
   SpatialButton,
@@ -74,7 +75,7 @@ export default function Explainability({
           });
           setError(null);
         } else {
-          setError(err.message || 'Failed to generate Grad-CAM explainability visuals');
+          setError(getUserErrorMessage(err, { action: 'explain' }));
         }
       } finally {
         setLoading(false);
@@ -206,12 +207,12 @@ export default function Explainability({
                 <AlertTriangle className="w-5 h-5 text-rose-400" />
                 <span>
                   {domainRejection.domainValidation?.zone === 2
-                    ? 'Grad-CAM Explainability Blocked (Domain Suitability Unverified — Zone 2)'
-                    : 'Grad-CAM Explainability Blocked (Zone 1 Non-Dermoscopic)'}
+                    ? 'Visual Explanations Unavailable — Image Suitability Unverified'
+                    : 'Visual Explanations Unavailable — Not a Contact Dermoscopy Image'}
                 </span>
               </div>
               <p className="text-[13px] text-rose-100/80 leading-relaxed">
-                This upload was rejected by the strict OOD domain gate (HTTP 422). Image suitability for the contact dermoscopy model could not be established; saliency maps and centroid rankings are disabled. Next step: use a suitable contact dermoscopic image.
+                Visual explanations cannot be generated because this image could not be verified as a contact dermoscopic skin lesion scan. Upload a clear, close-up contact dermoscopy image on the Diagnostic Workbench to continue.
               </p>
               <div className="pt-2">
                 <SpatialButton
